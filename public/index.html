@@ -4,11 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#061319">
-  <title>NAKORN TRANG MAHOS TRAINING ONLINE v5.3</title>
+  <title>NAKORN TRANG MAHOS TRAINING ONLINE v5.3.2</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/lib/browser.min.js" defer></script>
   <style>
     :root {
       --bg-canvas: #061319;
@@ -70,7 +69,9 @@
     html, body {
       margin: 0;
       width: 100%;
+      max-width: 100%;
       min-height: 100%;
+      overflow-x: hidden;
       background: var(--bg-canvas);
       color: var(--text-1);
       font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
@@ -265,27 +266,36 @@
 
     /* ================= WORKSPACE SCREEN ================= */
     .game-screen {
+      width: 100%;
+      max-width: 100vw;
       height: 100dvh;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: 52px minmax(0, 1fr);
       overflow: hidden;
     }
     .topbar {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 0 12px;
+      gap: 8px;
+      padding: 0 10px;
       background: var(--bg-surface);
       border-bottom: 1px solid var(--line);
+      overflow: hidden;
       z-index: 40;
     }
     .topbar-left, .topbar-center, .topbar-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
     }
+    .topbar-left { flex: 1 1 auto; overflow: hidden; }
+    .topbar-right { flex: 0 0 auto; }
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -305,6 +315,9 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
     .workspace {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
       display: grid;
       grid-template-columns: minmax(0, 1fr) 330px;
       min-height: 0;
@@ -429,7 +442,10 @@
       position: relative;
       width: var(--board-size);
       height: var(--board-size);
-      padding: 8px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      flex: 0 0 auto;
+      padding: 6px;
       border-radius: 14px;
       background: linear-gradient(145deg, #4b372c, var(--board-frame));
       box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -528,7 +544,10 @@
       display: grid;
       place-items: center;
       will-change: transform;
-      transition: transform 195ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+      transition: transform 175ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+    }
+    .piece-wrap.settling {
+      transition: transform 95ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
     body.match-focus .piece-wrap { transition: none; }
     .piece-wrap.dragging { transition: none !important; z-index: 30; }
@@ -796,6 +815,9 @@
     /* Mobile Bottom Dock */
     .mobile-dock-wrap {
       display: none;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
       background: var(--bg-surface);
       border-top: 1px solid var(--line);
       padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -803,10 +825,12 @@
       z-index: 45;
     }
     .mobile-main-dock {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      display: flex;
       gap: 6px;
+      width: 100%;
+      min-width: 0;
     }
+    .mobile-main-dock .dock-btn { flex: 1 1 0; min-width: 0; }
     .dock-btn {
       border: 1px solid var(--line);
       background: var(--bg-elevated);
@@ -870,7 +894,16 @@
     @media (max-width: 960px) {
       .hub-grid, .hub-subcards { grid-template-columns: 1fr; }
       .game-screen { grid-template-rows: 48px minmax(0, 1fr) auto; }
-      .workspace { grid-template-columns: 1fr; }
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      .board-stage { padding: 6px 8px; gap: 6px; }
+      .player-bar { padding: 5px 10px; }
+      .player-name { max-width: 135px; font-size: 12px; }
+      .topbar { padding: 0 6px; gap: 4px; }
+      .topbar-left, .topbar-right { gap: 4px; }
+      .topbar .btn-sm { padding: 5px 7px; font-size: 11px; white-space: nowrap; }
+      .topbar .btn-icon { width: 32px; height: 32px; }
+      .status-pill { padding: 4px 8px; font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .status-pill span { overflow: hidden; text-overflow: ellipsis; }
       .side-panel {
         display: none;
         position: fixed; inset: 48px 0 0 0; z-index: 60;
@@ -879,6 +912,11 @@
       body.mobile-history-open .side-panel { display: flex; }
       .mobile-dock-wrap { display: grid; }
       .hide-mobile { display: none !important; }
+    }
+    @media (max-width: 430px) {
+      #backHubBtn .btn-label-long, #txtTopBtn .btn-label-long { display: none; }
+      .status-pill { padding: 3px 7px; font-size: 10.5px; }
+      .board-frame { padding: 4px; border-radius: 10px; }
     }
   </style>
 </head>
@@ -892,7 +930,7 @@
           <div class="brand-badge">♛</div>
           <div class="brand-text">
             <small>NAKORN TRANG MAHOS</small>
-            <h1>TRAINING ONLINE <span style="color:var(--accent-coach);font-size:0.72em;">v5.3</span></h1>
+            <h1>TRAINING ONLINE <span style="color:var(--accent-coach);font-size:0.72em;">v5.3.2</span></h1>
           </div>
         </div>
         <div class="hub-header-actions">
@@ -961,7 +999,7 @@
   <section id="gameScreen" class="game-screen hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <button id="backHubBtn" class="btn btn-sm" title="กลับหน้าแรก">← ออก</button>
+        <button id="backHubBtn" class="btn btn-sm" title="กลับหน้าแรก">←<span class="btn-label-long"> ออก</span></button>
         <span id="roomPill" class="status-pill offline"><i class="dot"></i><span id="roomPillText">ออฟไลน์</span></span>
         <span id="statePill" class="status-pill live"><i class="dot"></i><span id="statePillText">โหมดเล่นจริง</span></span>
       </div>
@@ -979,7 +1017,7 @@
       </div>
       <div class="topbar-right">
         <button id="setupTopBtn" class="btn btn-sm hide-mobile">⚙ ตั้งกระดาน</button>
-        <button id="txtTopBtn" class="btn btn-sm">▣ บันทึก / TXT</button>
+        <button id="txtTopBtn" class="btn btn-sm">▣<span class="btn-label-long"> บันทึก /</span> TXT</button>
         <button id="soundTopBtn" class="btn btn-sm btn-icon" title="เปิด/ปิดเสียง">🔊</button>
         <button id="themeTopBtn" class="btn btn-sm hide-mobile">☀</button>
         <button id="moreTopBtn" class="btn btn-sm btn-icon" title="ตั้งค่าและเครื่องมือเพิ่มเติม">⋮</button>
@@ -1315,7 +1353,8 @@
         joinPolicy: 'choose',
         sessionStarted: true,
         decision: { offer: null },
-        clock: { type: 'none', baseSec: 0, incSec: 0, redMs: 0, blackMs: 0, runningSince: 0, paused: true }
+        clock: { type: 'none', baseSec: 0, incSec: 0, redMs: 0, blackMs: 0, runningSince: 0, paused: true },
+        myMutations: new Set()
       }
     };
 
@@ -1324,6 +1363,272 @@
     let lastLaserSent = 0;
     let lastStrokeSent = 0;
     let lastTickSec = -1;
+
+    // ================= BUILT-IN QR CODE GENERATOR (ISO/IEC 18004, ECC-M, V1-10) =================
+    const QR_EXP = new Uint8Array(512);
+    const QR_LOG = new Uint8Array(256);
+    (() => {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        QR_EXP[i] = x;
+        QR_LOG[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) QR_EXP[i] = QR_EXP[i - 255];
+    })();
+
+    const QR_VER_M = [
+      [1, 10, [[1, 16]], []],
+      [2, 16, [[1, 28]], [6, 18]],
+      [3, 26, [[1, 44]], [6, 22]],
+      [4, 18, [[2, 32]], [6, 26]],
+      [5, 24, [[2, 43]], [6, 30]],
+      [6, 16, [[4, 27]], [6, 34]],
+      [7, 18, [[4, 31]], [6, 22, 38]],
+      [8, 22, [[2, 38], [2, 39]], [6, 24, 42]],
+      [9, 22, [[3, 36], [2, 37]], [6, 26, 46]],
+      [10, 26, [[4, 43], [1, 44]], [6, 28, 50]]
+    ];
+
+    function qrGfMul(a, b) { return (a === 0 || b === 0) ? 0 : QR_EXP[QR_LOG[a] + QR_LOG[b]]; }
+
+    function qrRsEncode(data, ecLen) {
+      let poly = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const nxt = new Array(poly.length + 1).fill(0);
+        const f = QR_EXP[i];
+        for (let j = 0; j < poly.length; j++) {
+          nxt[j] ^= poly[j];
+          nxt[j + 1] ^= qrGfMul(poly[j], f);
+        }
+        poly = nxt;
+      }
+      const rem = data.concat(new Array(ecLen).fill(0));
+      for (let i = 0; i < data.length; i++) {
+        const coef = rem[i];
+        if (coef !== 0) {
+          for (let j = 1; j < poly.length; j++) rem[i + j] ^= qrGfMul(poly[j], coef);
+        }
+      }
+      return rem.slice(data.length);
+    }
+
+    function encodeQrMatrix(text) {
+      const raw = new TextEncoder().encode(String(text || ''));
+      let spec = null;
+      for (const s of QR_VER_M) {
+        const totalData = s[2].reduce((a, [c, d]) => a + c * d, 0);
+        const cciBits = s[0] <= 9 ? 8 : 16;
+        if (4 + cciBits + raw.length * 8 <= totalData * 8) { spec = s; break; }
+      }
+      if (!spec) throw new Error('QR payload too long');
+      const [v, ecLen, blocks, align] = spec;
+      const totalData = blocks.reduce((a, [c, d]) => a + c * d, 0);
+      const cciBits = v <= 9 ? 8 : 16;
+
+      const bits = [];
+      const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+      push(0b0100, 4);
+      push(raw.length, cciBits);
+      for (const b of raw) push(b, 8);
+      push(0, Math.min(4, totalData * 8 - bits.length));
+      while (bits.length % 8 !== 0) bits.push(0);
+
+      const dataCw = [];
+      for (let i = 0; i < bits.length; i += 8) {
+        let val = 0;
+        for (let j = 0; j < 8; j++) val = (val << 1) | bits[i + j];
+        dataCw.push(val);
+      }
+      const pads = [0xEC, 0x11];
+      let pi = 0;
+      while (dataCw.length < totalData) dataCw.push(pads[pi++ & 1]);
+
+      const dataBlocks = [], ecBlocks = [];
+      let offset = 0;
+      for (const [cnt, dlen] of blocks) {
+        for (let k = 0; k < cnt; k++) {
+          const blk = dataCw.slice(offset, offset + dlen);
+          offset += dlen;
+          dataBlocks.push(blk);
+          ecBlocks.push(qrRsEncode(blk, ecLen));
+        }
+      }
+
+      const codewords = [];
+      const maxD = Math.max(...dataBlocks.map(b => b.length));
+      for (let i = 0; i < maxD; i++) {
+        for (const blk of dataBlocks) if (i < blk.length) codewords.push(blk[i]);
+      }
+      for (let i = 0; i < ecLen; i++) {
+        for (const blk of ecBlocks) codewords.push(blk[i]);
+      }
+
+      const size = 17 + 4 * v;
+      const mat = Array.from({ length: size }, () => new Uint8Array(size));
+      const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+      const setFunc = (r, c, val) => {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          mat[r][c] = val ? 1 : 0;
+          isFunc[r][c] = 1;
+        }
+      };
+
+      const drawFinder = (r0, c0) => {
+        for (let dr = -1; dr <= 7; dr++) {
+          for (let dc = -1; dc <= 7; dc++) {
+            const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+            const inCenter = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+            setFunc(r0 + dr, c0 + dc, inOuter && (onBorder || inCenter));
+          }
+        }
+      };
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      for (let i = 8; i < size - 8; i++) {
+        setFunc(6, i, i % 2 === 0);
+        setFunc(i, 6, i % 2 === 0);
+      }
+
+      for (let ir = 0; ir < align.length; ir++) {
+        for (let ic = 0; ic < align.length; ic++) {
+          if ((ir === 0 && ic === 0) || (ir === 0 && ic === align.length - 1) || (ir === align.length - 1 && ic === 0)) continue;
+          const r0 = align[ir], c0 = align[ic];
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              setFunc(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < 9; i++) { if (i !== 6) { setFunc(8, i, 0); setFunc(i, 8, 0); } }
+      for (let i = 0; i < 8; i++) { setFunc(8, size - 1 - i, 0); setFunc(size - 1 - i, 8, 0); }
+      setFunc(size - 8, 8, 1);
+
+      if (v >= 7) {
+        let rem = v;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >> 11) * 0x1F25);
+        const vbits = (v << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const bit = (vbits >> i) & 1;
+          const a = size - 11 + (i % 3);
+          const b = Math.floor(i / 3);
+          setFunc(a, b, bit);
+          setFunc(b, a, bit);
+        }
+      }
+
+      const cwBits = [];
+      for (const cw of codewords) {
+        for (let i = 7; i >= 0; i--) cwBits.push((cw >> i) & 1);
+      }
+      let bi = 0, up = true;
+      for (let col = size - 1; col >= 1; col -= 2) {
+        if (col === 6) col--;
+        for (let step = 0; step < size; step++) {
+          const r = up ? (size - 1 - step) : step;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = col - dx;
+            if (!isFunc[r][c]) mat[r][c] = bi < cwBits.length ? cwBits[bi++] : 0;
+          }
+        }
+        up = !up;
+      }
+
+      const maskFn = (m, r, c) => {
+        if (m === 0) return (r + c) % 2 === 0;
+        if (m === 1) return r % 2 === 0;
+        if (m === 2) return c % 3 === 0;
+        if (m === 3) return (r + c) % 3 === 0;
+        if (m === 4) return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+        if (m === 5) return ((r * c) % 2) + ((r * c) % 3) === 0;
+        if (m === 6) return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+        return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      };
+
+      const drawFormat = (g, m) => {
+        const data = (0b00 << 3) | m;
+        let rem = data;
+        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+        const fbits = ((data << 10) | rem) ^ 0x5412;
+        for (let i = 0; i < 6; i++) g[8][i] = (fbits >> (14 - i)) & 1;
+        g[8][7] = (fbits >> 8) & 1;
+        g[8][8] = (fbits >> 7) & 1;
+        g[7][8] = (fbits >> 6) & 1;
+        for (let i = 0; i < 6; i++) g[5 - i][8] = (fbits >> (5 - i)) & 1;
+        for (let i = 0; i < 8; i++) g[8][size - 1 - i] = (fbits >> i) & 1;
+        for (let i = 0; i < 7; i++) g[size - 7 + i][8] = (fbits >> (14 - i)) & 1;
+      };
+
+      let bestGrid = null, bestPen = Infinity;
+      for (let m = 0; m < 8; m++) {
+        const g = mat.map(row => new Uint8Array(row));
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!isFunc[r][c] && maskFn(m, r, c)) g[r][c] ^= 1;
+          }
+        }
+        drawFormat(g, m);
+        let pen = 0, dark = 0;
+        for (let r = 0; r < size; r++) {
+          let run = 1;
+          for (let c = 0; c < size; c++) {
+            dark += g[r][c];
+            if (c > 0) {
+              if (g[r][c] === g[r][c - 1]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; }
+              else run = 1;
+            }
+          }
+        }
+        for (let c = 0; c < size; c++) {
+          let run = 1;
+          for (let r = 1; r < size; r++) {
+            if (g[r][c] === g[r - 1][c]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; }
+            else run = 1;
+          }
+        }
+        for (let r = 0; r < size - 1; r++) {
+          for (let c = 0; c < size - 1; c++) {
+            const s = g[r][c] + g[r][c + 1] + g[r + 1][c] + g[r + 1][c + 1];
+            if (s === 0 || s === 4) pen += 3;
+          }
+        }
+        pen += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+        if (pen < bestPen) { bestPen = pen; bestGrid = g; }
+      }
+      return bestGrid;
+    }
+
+    function renderQrToCanvas(canvas, text, pxSize = 216) {
+      if (!canvas) return;
+      const grid = encodeQrMatrix(text);
+      const n = grid.length;
+      const margin = 4;
+      const total = n + margin * 2;
+      const scale = Math.max(2, Math.floor(pxSize / total));
+      const actual = total * scale;
+      canvas.width = actual;
+      canvas.height = actual;
+      canvas.style.width = pxSize + 'px';
+      canvas.style.height = pxSize + 'px';
+      canvas.style.imageRendering = 'pixelated';
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, actual, actual);
+      ctx.fillStyle = '#09151a';
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (grid[r][c]) {
+            ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+          }
+        }
+      }
+    }
 
     // ================= HELPERS =================
     function toast(msg, kind = '') {
@@ -1431,21 +1736,29 @@
       const stage = $('#boardStage');
       if (!stage) return;
       const rect = stage.getBoundingClientRect();
-      const isMob = window.innerWidth <= 960;
-      let extra = 0;
-      if (!$('#matchWaitBanner').classList.contains('hidden')) extra += 46;
-      if (!$('#ruleBanner').classList.contains('hidden')) extra += 38;
-      if (!$('#decisionBanner').classList.contains('hidden')) extra += 46;
-      if (!$('#resultBanner').classList.contains('hidden')) extra += 46;
-      if (!$('#coachCapsule').classList.contains('hidden')) extra += 48;
-      if (!$('#setupBar').classList.contains('hidden')) extra += 64;
-      const availW = Math.max(220, rect.width - (isMob ? 12 : 28));
-      const availH = Math.max(220, rect.height - 132 - extra);
+      const vw = Math.min(window.innerWidth || rect.width, document.documentElement.clientWidth || rect.width);
+      const isMob = vw <= 960;
+      const stageW = isMob ? Math.min(rect.width, vw) : rect.width;
+      const stStyle = getComputedStyle(stage);
+      const padX = (parseFloat(stStyle.paddingLeft) || 0) + (parseFloat(stStyle.paddingRight) || 0);
+      const padY = (parseFloat(stStyle.paddingTop) || 0) + (parseFloat(stStyle.paddingBottom) || 0);
+      const gapY = parseFloat(stStyle.rowGap || stStyle.gap) || 6;
+
+      let siblingH = 0;
+      let visibleSibs = 0;
+      for (const child of stage.children) {
+        if (child.classList.contains('board-frame') || child.classList.contains('hidden')) continue;
+        siblingH += child.getBoundingClientRect().height;
+        visibleSibs++;
+      }
+      const totalGap = visibleSibs * gapY;
+      const availW = Math.max(200, stageW - padX - (isMob ? 4 : 8));
+      const availH = Math.max(200, rect.height - padY - siblingH - totalGap - 4);
       const size = Math.floor(Math.min(availW, availH, isMob ? 540 : 650));
       document.documentElement.style.setProperty('--board-size', size + 'px');
     }
 
-    function renderBoard(animateFrom = null, animateTo = null, animateCaptured = []) {
+    function renderBoard(animateFrom = null, animateTo = null, dragDropPos = null) {
       const vs = viewState();
       const board = app.pendingCapture ? app.pendingCapture.workBoard : vs.board;
       const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
@@ -1491,7 +1804,16 @@
         wrap.className = 'piece-wrap';
         wrap.dataset.idx = idx;
 
-        if (animateFrom !== null && animateTo === idx && !app.matchFocus) {
+        if (dragDropPos && animateTo === idx && !app.matchFocus) {
+          // Dropped from drag: gently settle from release coordinates to exact square center (NEVER jump back to origin!)
+          wrap.classList.add('settling');
+          wrap.style.transform = `translate3d(${dragDropPos.px}%, ${dragDropPos.py}%, 0)`;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              wrap.style.transform = `translate3d(${sc * 100}%, ${sr * 100}%, 0)`;
+            });
+          });
+        } else if (animateFrom !== null && animateTo === idx && !app.matchFocus) {
           const [fr, fc] = cellToScreenRC(animateFrom);
           wrap.style.transform = `translate3d(${fc * 100}%, ${fr * 100}%, 0)`;
           requestAnimationFrame(() => {
@@ -1633,7 +1955,7 @@
     }
 
     // ================= UI RENDERING =================
-    function renderAll() {
+    function renderAll(opts = {}) {
       const vs = viewState();
       const online = app.room.online;
       const priv = isPrivileged();
@@ -1652,7 +1974,12 @@
       $('#roomPill').className = 'status-pill ' + (online ? 'live' : 'offline');
       $('#roomPillText').textContent = online ? `ห้อง ${app.room.code}` : 'ฝึกออฟไลน์';
       $('#statePill').className = 'status-pill ' + (app.coachMode.active ? 'coach' : 'live');
-      $('#statePillText').textContent = app.setupMode ? 'ตั้งกระดาน' : (app.coachMode.active ? 'โหมดสอน (กรอบทอง)' : (app.mode === 'match' ? 'จำลองแข่งขัน' : 'โหมดเล่นจริง'));
+      const compactTop = window.innerWidth <= 480;
+      $('#statePillText').textContent = app.setupMode
+        ? 'ตั้งกระดาน'
+        : (app.coachMode.active
+            ? (compactTop ? 'โหมดสอน' : 'โหมดสอน (กรอบทอง)')
+            : (app.mode === 'match' ? (compactTop ? 'แข่งขัน' : 'จำลองแข่งขัน') : (compactTop ? 'เล่นจริง' : 'โหมดเล่นจริง')));
 
       // Role-Based UI Visibility
       $('#goOnlineBtn').classList.toggle('hidden', online);
@@ -1754,7 +2081,7 @@
       renderAnnotations();
       renderClocks();
       updateBoardSize();
-      renderBoard();
+      if (!opts.skipBoard) renderBoard();
     }
 
     function renderHistory() {
@@ -1987,7 +2314,7 @@
       }
     }
 
-    function executeStep(from, target) {
+    function executeStep(from, target, dragDropPos = null) {
       const vs = viewState();
       if (!app.pendingCapture) {
         app.pendingCapture = {
@@ -2026,7 +2353,7 @@
           if (app.room.online) {
             wsSend({ type: 'ephemeral', kind: 'hop', data: { from, to: target.to, captured: target.captured } });
           }
-          renderBoard(from, target.to);
+          renderBoard(dragDropPos ? null : from, target.to, dragDropPos);
           return;
         }
       }
@@ -2034,7 +2361,6 @@
       // Turn complete! Commit optimistically
       const fullPath = pc.path.slice();
       const inCoach = app.coachMode.active;
-      const beforeSnap = pc.beforeBoard.slice();
       app.pendingCapture = null;
       app.selected = null;
       app.legalTargets = [];
@@ -2063,11 +2389,17 @@
         }
       }
 
-      renderAll();
-      renderBoard(fullPath[fullPath.length - 2], fullPath[fullPath.length - 1]);
+      // Render UI once (skipBoard) then render board ONCE with either smooth drag settle OR click glide
+      renderAll({ skipBoard: true });
+      renderBoard(dragDropPos ? null : fullPath[fullPath.length - 2], fullPath[fullPath.length - 1], dragDropPos);
 
       if (app.room.online) {
         const mutationId = 'M_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        app.room.myMutations.add(mutationId);
+        if (app.room.myMutations.size > 40) {
+          const first = app.room.myMutations.values().next().value;
+          app.room.myMutations.delete(first);
+        }
         wsSend({ type: 'move', mutationId, path: fullPath, inCoachMode: inCoach });
       }
     }
@@ -2113,10 +2445,53 @@
         }
       });
 
+      function updateSelectionOverlaysOnly() {
+        const hintsAllowed = app.mode !== 'match' && app.moveHints;
+        for (let cell = 0; cell < 64; cell++) {
+          const sq = sqNodes[cell];
+          if (sq.dataset.idx !== undefined) {
+            const idx = Number(sq.dataset.idx);
+            sq.classList.toggle('selected', app.selected === idx);
+            sq.querySelectorAll('.hint-dot,.hint-ring').forEach(n => n.remove());
+          }
+        }
+        if (hintsAllowed && app.legalTargets.length) {
+          for (const t of app.legalTargets) {
+            const sq = sqNodes.find(s => Number(s.dataset.idx) === t.to);
+            if (!sq) continue;
+            const m = document.createElement('span');
+            m.className = t.capture ? 'hint-ring' : 'hint-dot';
+            sq.appendChild(m);
+          }
+        }
+      }
+
+      function darkSquareFromClientPoint(clientX, clientY) {
+        const innerRect = $('#boardInner').getBoundingClientRect();
+        if (innerRect.width <= 0 || innerRect.height <= 0) return -1;
+        const fx = (clientX - innerRect.left) / innerRect.width;
+        const fy = (clientY - innerRect.top) / innerRect.height;
+        if (fx < -0.04 || fx > 1.04 || fy < -0.04 || fy > 1.04) return -1;
+        let sc = Math.max(0, Math.min(7, Math.floor(fx * 8)));
+        let sr = Math.max(0, Math.min(7, Math.floor(fy * 8)));
+        let r = app.flipped ? 7 - sr : sr;
+        let c = app.flipped ? 7 - sc : sc;
+        let idx = Core.rcToIdx(r, c);
+        if (idx >= 0) return idx;
+        // If released slightly across a light-square border, snap to nearest legal dark square within 0.65 square radius
+        let bestIdx = -1, bestDist = 0.65;
+        for (const t of app.legalTargets) {
+          const [tr, tc] = cellToScreenRC(t.to);
+          const dist = Math.hypot((fx * 8) - (tc + 0.5), (fy * 8) - (tr + 0.5));
+          if (dist < bestDist) { bestDist = dist; bestIdx = t.to; }
+        }
+        return bestIdx;
+      }
+
       grid.addEventListener('pointermove', (e) => {
         const d = app.drag;
         if (!d || d.pointerId !== e.pointerId) return;
-        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 8) {
+        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) {
           d.moved = true;
           if (!d.setup && app.selected !== d.from) {
             const vs = viewState();
@@ -2124,7 +2499,7 @@
             const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
             app.selected = d.from;
             app.legalTargets = app.pendingCapture ? app.legalTargets : Core.legalForPiece(board, d.from, turn);
-            renderBoard();
+            updateSelectionOverlaysOnly();
           }
         }
         if (d.moved) {
@@ -2134,6 +2509,8 @@
             const touchOffset = e.pointerType === 'touch' ? 32 : 0;
             const px = ((e.clientX - innerRect.left) / innerRect.width) * 800 - 50;
             const py = ((e.clientY - innerRect.top - touchOffset) / innerRect.height) * 800 - 50;
+            d.lastPx = px;
+            d.lastPy = py;
             wrap.classList.add('dragging');
             wrap.style.transform = `translate3d(${px}%, ${py}%, 0)`;
             wrap.querySelector('.piece')?.classList.add('lifted');
@@ -2148,23 +2525,31 @@
         if (!d.moved) return;
         app.suppressClickUntil = Date.now() + 260;
         const touchOffset = e.pointerType === 'touch' ? 32 : 0;
-        const targetEl = document.elementFromPoint(e.clientX, e.clientY - touchOffset)?.closest?.('.sq.dark');
-        const toIdx = targetEl ? Number(targetEl.dataset.idx) : -1;
+        const innerRect = $('#boardInner').getBoundingClientRect();
+        const dropPx = d.lastPx !== undefined ? d.lastPx : (((e.clientX - innerRect.left) / innerRect.width) * 800 - 50);
+        const dropPy = d.lastPy !== undefined ? d.lastPy : (((e.clientY - innerRect.top - touchOffset) / innerRect.height) * 800 - 50);
+        const toIdx = darkSquareFromClientPoint(e.clientX, e.clientY - touchOffset);
 
         if (d.setup) {
           if (toIdx >= 0 && toIdx !== d.from) {
             app.board[toIdx] = app.board[d.from];
             app.board[d.from] = 0;
             playWoodSound('move');
+            renderBoard(null, toIdx, { px: dropPx, py: dropPy });
+          } else {
+            renderBoard(null, d.from, { px: dropPx, py: dropPy });
           }
-          renderBoard();
           return;
         }
         if (toIdx >= 0 && toIdx !== d.from) {
           const hit = app.legalTargets.find(t => t.to === toIdx);
-          if (hit) { executeStep(d.from, hit); return; }
+          if (hit) {
+            executeStep(d.from, hit, { px: dropPx, py: dropPy });
+            return;
+          }
         }
-        renderBoard();
+        // Invalid drop: smoothly slide back to origin square instead of snapping harshly
+        renderBoard(null, d.from, { px: dropPx, py: dropPy });
       };
       grid.addEventListener('pointerup', endDrag);
       grid.addEventListener('pointercancel', endDrag);
@@ -2352,8 +2737,11 @@
         if (msg.type === 'state' && msg.room) {
           const prevBoard = app.board.slice();
           const prevVersion = app.room.version;
-          applyServerRoom(msg.room);
-          if (msg.lastEvent === 'move' && Array.isArray(msg.movePath) && msg.room.version > prevVersion) {
+          const isOwnMove = !!(msg.mutationId && app.room.myMutations.has(msg.mutationId));
+          if (isOwnMove) app.room.myMutations.delete(msg.mutationId);
+          const shouldAnimRemote = !isOwnMove && msg.lastEvent === 'move' && Array.isArray(msg.movePath) && msg.room.version > prevVersion;
+          applyServerRoom(msg.room, { skipBoard: shouldAnimRemote });
+          if (shouldAnimRemote) {
             animateMovePath(prevBoard, msg.movePath);
           }
           if (msg.lastEvent === 'clock_expired') {
@@ -2386,7 +2774,7 @@
       if (clearOnline) app.room.online = false;
     }
 
-    function applyServerRoom(r) {
+    function applyServerRoom(r, opts = {}) {
       app.room.version = r.version;
       app.room.me = r.me;
       app.room.seats = r.seats || { red: null, black: null };
@@ -2414,7 +2802,7 @@
       app.pendingCapture = null;
       app.selected = null;
       app.legalTargets = [];
-      renderAll();
+      renderAll(opts);
     }
 
     async function createOnlineRoom({ mode = 'practice', clock = { type: 'none', baseSec: 0, incSec: 0 }, fromCurrentBoard = false } = {}) {
@@ -2537,11 +2925,11 @@
           toast('อัปเดตลิงก์ Google Meet ให้ทั้งห้องแล้ว', 'ok');
         };
       }
-      setTimeout(() => {
-        if (window.QRCode && $('#inviteQrCanvas')) {
-          window.QRCode.toCanvas($('#inviteQrCanvas'), link, { width: 200, margin: 1 });
-        }
-      }, 60);
+      try {
+        renderQrToCanvas($('#inviteQrCanvas'), link, 210);
+      } catch (err) {
+        console.error('QR render error:', err);
+      }
     }
 
     function openMembersModal() {
@@ -3114,7 +3502,8 @@
       $('#saveMoveCommentBtn').onclick = () => saveMeta();
       $$('.badge-opt').forEach(b => b.onclick = () => saveMeta(b.dataset.badge));
 
-      window.addEventListener('resize', updateBoardSize);
+      window.addEventListener('resize', () => { updateBoardSize(); if (app.screen === 'game') renderAll({ skipBoard: true }); });
+      window.addEventListener('orientationchange', () => setTimeout(() => { updateBoardSize(); if (app.screen === 'game') renderAll(); }, 180));
       bindBoardPointer();
       bindAnnotationPointer();
     }
