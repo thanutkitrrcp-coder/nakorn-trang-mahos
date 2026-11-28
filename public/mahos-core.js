@@ -1,0 +1,744 @@
+// ============================================================================
+// NAKORN TRANG MAHOS CORE ENGINE v5.3 (Isomorphic ES Module: Client & Server)
+// Thai Checkers Locked Rules Spec (Phase 0):
+//  - 8x8 board, 32 playable dark squares (index 0..31 -> display 1..32)
+//  - Side A (red, moves first): starts at 24..31, moves up (row -> 0)
+//  - Side B (black/white): starts at 0..7, moves down (row -> 7)
+//  - Forced capture & full multi-capture = 1 Ply
+//  - Man promotes at last row and STOPS immediately (no continuing capture as King)
+//  - King (Hos): flying move & flying capture, landing IMMEDIATELY 1 square behind captured piece
+//  - Nakorn Trang Custom Draw Rules: 32 plies (16 steps each) without pawn/capture/promotion,
+//    OR 3-fold canonical position + side-to-move repetition. Win takes precedence over draw.
+// ============================================================================
+
+export const APP_VERSION = '5.3.0';
+export const P = { EMPTY: 0, RED: 1, RED_KING: 2, BLACK: 3, BLACK_KING: 4 };
+export const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+export function initialBoard() {
+  const b = Array(32).fill(P.EMPTY);
+  for (let i = 0; i < 8; i++) b[i] = P.BLACK;
+  for (let i = 24; i < 32; i++) b[i] = P.RED;
+  return b;
+}
+
+export function validBoard(b) {
+  return Array.isArray(b) && b.length === 32 && b.every(v => Number.isInteger(v) && v >= 0 && v <= 4);
+}
+
+export function cleanBoard(b) {
+  return validBoard(b) ? b.slice() : initialBoard();
+}
+
+export function idxToRC(i) {
+  const r = Math.floor(i / 4);
+  const c = (i % 4) * 2 + (r % 2 === 0 ? 1 : 0);
+  return [r, c];
+}
+
+export function rcToIdx(r, c) {
+  if (r < 0 || r > 7 || c < 0 || c > 7 || (r + c) % 2 !== 1) return -1;
+  return r * 4 + Math.floor(c / 2);
+}
+
+export function sideOf(p) {
+  return p === P.RED || p === P.RED_KING ? 'red' : (p === P.BLACK || p === P.BLACK_KING ? 'black' : '');
+}
+
+export function isKing(p) {
+  return p === P.RED_KING || p === P.BLACK_KING;
+}
+
+export function opponent(s) {
+  return s === 'red' ? 'black' : 'red';
+}
+
+export function forwardDirs(s) {
+  return s === 'red' ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+}
+
+export function isPromotionRow(s, r) {
+  return s === 'red' ? r === 0 : r === 7;
+}
+
+export function promote(p) {
+  return p === P.RED ? P.RED_KING : (p === P.BLACK ? P.BLACK_KING : p);
+}
+
+export function getCaptures(board, idx) {
+  const piece = board[idx];
+  const side = sideOf(piece);
+  if (!side) return [];
+  const [r, c] = idxToRC(idx);
+  const out = [];
+  if (!isKing(piece)) {
+    for (const [dr, dc] of forwardDirs(side)) {
+      const mid = rcToIdx(r + dr, c + dc);
+      const to = rcToIdx(r + 2 * dr, c + 2 * dc);
+      if (mid >= 0 && to >= 0 && sideOf(board[mid]) === opponent(side) && board[to] === P.EMPTY) {
+        out.push({ to, captured: mid, capture: true });
+      }
+    }
+    return out;
+  }
+  // King (Hos): flying capture, MUST land immediately 1 square behind the captured enemy piece (TC-04)
+  for (const [dr, dc] of DIRS) {
+    let rr = r + dr, cc = c + dc, enemy = -1;
+    while (true) {
+      const j = rcToIdx(rr, cc);
+      if (j < 0) break;
+      const v = board[j];
+      if (v === P.EMPTY) {
+        if (enemy >= 0) {
+          out.push({ to: j, captured: enemy, capture: true });
+          break; // Immediately behind captured enemy only
+        }
+        rr += dr; cc += dc;
+        continue;
+      }
+      if (sideOf(v) === side) break;
+      if (enemy >= 0) break; // Two enemies in a row
+      enemy = j;
+      rr += dr; cc += dc;
+    }
+  }
+  return out;
+}
+
+export function getNormalMoves(board, idx) {
+  const piece = board[idx];
+  const side = sideOf(piece);
+  if (!side) return [];
+  const [r, c] = idxToRC(idx);
+  const out = [];
+  if (!isKing(piece)) {
+    for (const [dr, dc] of forwardDirs(side)) {
+      const to = rcToIdx(r + dr, c + dc);
+      if (to >= 0 && board[to] === P.EMPTY) out.push({ to, capture: false });
+    }
+    return out;
+  }
+  for (const [dr, dc] of DIRS) {
+    let rr = r + dr, cc = c + dc;
+    while (true) {
+      const j = rcToIdx(rr, cc);
+      if (j < 0 || board[j] !== P.EMPTY) break;
+      out.push({ to: j, capture: false });
+      rr += dr; cc += dc;
+    }
+  }
+  return out;
+}
+
+export function allCaptures(board, side) {
+  const out = [];
+  for (let i = 0; i < 32; i++) {
+    if (sideOf(board[i]) === side) {
+      const targets = getCaptures(board, i);
+      if (targets.length) out.push({ from: i, targets });
+    }
+  }
+  return out;
+}
+
+export function legalForPiece(board, idx, side) {
+  const forced = allCaptures(board, side);
+  if (forced.length) {
+    const hit = forced.find(x => x.from === idx);
+    return hit ? hit.targets : [];
+  }
+  return sideOf(board[idx]) === side ? getNormalMoves(board, idx) : [];
+}
+
+export function sideHasMove(board, side) {
+  if (allCaptures(board, side).length) return true;
+  for (let i = 0; i < 32; i++) {
+    if (sideOf(board[i]) === side && getNormalMoves(board, i).length) return true;
+  }
+  return false;
+}
+
+export function validateCompleteMove(beforeBoard, turnBefore, path) {
+  if (!validBoard(beforeBoard)) return { ok: false, message: 'ข้อมูลกระดานไม่ถูกต้อง' };
+  const side = turnBefore === 'black' ? 'black' : 'red';
+  if (!Array.isArray(path) || path.length < 2 || path.length > 20 || path.some(v => !Number.isInteger(v) || v < 0 || v > 31)) {
+    return { ok: false, message: 'เส้นทางการเดินหมากไม่ถูกต้อง' };
+  }
+  const board = beforeBoard.slice();
+  let from = path[0];
+  if (sideOf(board[from]) !== side) {
+    return { ok: false, message: 'หมากต้นทางไม่ตรงฝ่ายที่ถึงตาเดิน' };
+  }
+  const captured = [];
+  let promoted = false;
+  let lastWasCapture = false;
+
+  for (let i = 1; i < path.length; i++) {
+    const to = path[i];
+    const legal = i === 1 ? legalForPiece(board, from, side) : getCaptures(board, from);
+    const target = legal.find(x => x.to === to);
+    if (!target) return { ok: false, message: 'ตาเดินไม่ถูกต้องตามกติกาหมากฮอสไทย' };
+    if (i > 1 && !target.capture) return { ok: false, message: 'ตาเดินต่อเนื่องต้องเป็นการกินเท่านั้น' };
+    if (i < path.length - 1 && !target.capture) return { ok: false, message: 'ไม่สามารถเดินต่อหลังตาเดินปกติได้' };
+
+    const piece = board[from];
+    board[from] = P.EMPTY;
+    board[to] = piece;
+    lastWasCapture = !!target.capture;
+    if (target.capture) {
+      board[target.captured] = P.EMPTY;
+      captured.push(target.captured);
+    }
+    const [r] = idxToRC(to);
+    if (!isKing(piece) && isPromotionRow(side, r)) {
+      board[to] = promote(piece);
+      promoted = true;
+    }
+    from = to;
+    if (i < path.length - 1) {
+      if (promoted) return { ok: false, message: 'เบี้ยที่กินเข้าแถวฮอสต้องหยุดทันที (TC-03)' };
+      const cont = getCaptures(board, from);
+      if (!cont.some(x => x.to === path[i + 1])) {
+        return { ok: false, message: 'ลำดับการกินต่อเนื่องไม่ถูกต้อง' };
+      }
+    }
+  }
+
+  if (lastWasCapture && !promoted && getCaptures(board, from).length > 0) {
+    return { ok: false, message: 'ยังมีการกินต่อ ต้องกินให้ครบในตาเดียว' };
+  }
+
+  const notation = path.map(i => i + 1).join(captured.length ? 'x' : '-') + (promoted ? 'H' : '');
+  return {
+    ok: true,
+    board,
+    captured,
+    promoted,
+    notation,
+    turnAfter: opponent(side)
+  };
+}
+
+// ----------------------------------------------------------------------------
+// MOVE TREE & NAKORN TRANG DRAW RULES AUDIT
+// ----------------------------------------------------------------------------
+
+export function newLine(id, name, baseBoard, baseTurn, parentLineId = null, parentPointer = -1, basePly = 0) {
+  return {
+    id,
+    name: String(name || id).slice(0, 80),
+    parentLineId: parentLineId || null,
+    parentPointer: Number.isInteger(parentPointer) ? parentPointer : -1,
+    basePly: Number(basePly) || 0,
+    baseBoard: cleanBoard(baseBoard),
+    baseTurn: baseTurn === 'black' ? 'black' : 'red',
+    moves: []
+  };
+}
+
+export function samePath(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((v, i) => Number(v) === Number(b[i]));
+}
+
+export function buildHistoryPath(lines, targetLineId) {
+  const visited = new Set();
+  function walk(id) {
+    const line = lines && lines[id];
+    if (!line || visited.has(id)) return [];
+    visited.add(id);
+    let prefix = [];
+    if (line.parentLineId && lines[line.parentLineId]) {
+      const parent = lines[line.parentLineId];
+      const parentPath = walk(parent.id);
+      const keep = Math.max(0, Math.min(parentPath.length, (Number(parent.basePly) || 0) + (Number(line.parentPointer) || 0) + 1));
+      prefix = parentPath.slice(0, keep);
+    }
+    return prefix.concat((line.moves || []).map((move, pointer) => ({
+      lineId: line.id,
+      pointer,
+      ply: (Number(line.basePly) || 0) + pointer + 1,
+      move
+    })));
+  }
+  return walk(targetLineId || 'main');
+}
+
+export function chronologyMoves(lines, lineId, pointer) {
+  const line = lines && lines[lineId];
+  if (!line) return [];
+  const path = buildHistoryPath(lines, lineId);
+  const end = Math.max(0, Math.min(path.length, (Number(line.basePly) || 0) + Number(pointer) + 1));
+  return path.slice(0, end).map(x => x.move);
+}
+
+export function positionKey(board, turn) {
+  return board.join(',') + '|' + turn;
+}
+
+export function isIrreversibleMove(m) {
+  const path = Array.isArray(m.path) ? m.path : [];
+  const from = path[0], to = path[path.length - 1];
+  const before = Array.isArray(m.beforeBoard) ? m.beforeBoard : [];
+  const after = Array.isArray(m.afterBoard) ? m.afterBoard : [];
+  const piece = before[from];
+  const finalPiece = after[to];
+  const pawn = piece === P.RED || piece === P.BLACK;
+  const promotion = !!m.promoted || (piece === P.RED && finalPiece === P.RED_KING) || (piece === P.BLACK && finalPiece === P.BLACK_KING);
+  const capture = (Array.isArray(m.captured) && m.captured.length > 0) ||
+    (before.filter(x => x !== 0).length > after.filter(x => x !== 0).length);
+  return { yes: !!(pawn || capture || promotion), pawn, capture, promotion };
+}
+
+export function rulesAuditTimeline(moves) {
+  moves = Array.isArray(moves) ? moves : [];
+  const events = [], perMove = [];
+  const seen = new Map();
+  let count16 = 0, start16Ply = null, lastResetPly = null;
+  let repeat = 1, repeatFirstPly = 0;
+
+  if (moves.length && validBoard(moves[0].beforeBoard)) {
+    seen.set(positionKey(moves[0].beforeBoard, moves[0].turnBefore), { count: 1, firstPly: 0 });
+  }
+
+  for (let i = 0; i < moves.length; i++) {
+    const move = moves[i], ply = i + 1;
+    const irr = isIrreversibleMove(move);
+    const oldCount = count16;
+    if (irr.yes) {
+      count16 = 0; start16Ply = null; lastResetPly = ply;
+      seen.clear();
+      if (oldCount > 0) {
+        events.push({ kind: '16-reset', ply, startPly: ply, count: 0, title: 'รีเซ็ตการนับ 16 ก้าว' });
+      }
+    } else {
+      count16++;
+      if (count16 === 1) {
+        start16Ply = ply;
+        events.push({ kind: '16-start', ply, startPly: ply, count: 1, title: 'เริ่มนับ 16 ก้าว (1/32)' });
+      }
+    }
+    const k = positionKey(move.afterBoard, move.turnAfter);
+    const hit = seen.get(k) || { count: 0, firstPly: ply };
+    repeat = hit.count + 1;
+    repeatFirstPly = hit.firstPly;
+    seen.set(k, { count: repeat, firstPly: repeatFirstPly });
+
+    if (repeat === 2) events.push({ kind: 'repeat-warning', ply, startPly: repeatFirstPly, count: 2, title: 'พบตำแหน่งซ้ำ 2/3' });
+    if (repeat === 3) events.push({ kind: 'repeat-draw', ply, startPly: repeatFirstPly, count: 3, title: 'เสมอ: ตำแหน่งซ้ำ 3 ครั้ง' });
+    if (!irr.yes && count16 === 31 && repeat < 3) events.push({ kind: '16-warning', ply, startPly: start16Ply, count: 31, title: 'นับ 16 ก้าว: 31/32 เหลืออีก 1' });
+    if (!irr.yes && count16 === 32 && repeat < 3) events.push({ kind: '16-draw', ply, startPly: start16Ply, count: 32, title: 'เสมอ: ครบ 32 Ply (ฝ่ายละ 16)' });
+
+    perMove.push({ ply, count16, start16Ply, lastResetPly, repeat, repeatFirstPly, irreversible: irr.yes, reset: irr.yes && oldCount > 0 });
+  }
+
+  const last = perMove[perMove.length - 1] || { ply: 0, count16: 0, start16Ply: null, lastResetPly: null, repeat: 1, repeatFirstPly: moves.length ? 0 : null };
+  return { events, perMove, ...last };
+}
+
+export function rulesOutcome(board, turn, moves) {
+  const red = board.filter(p => sideOf(p) === 'red').length;
+  const black = board.filter(p => sideOf(p) === 'black').length;
+  let winner = '';
+  if (!red) winner = 'black';
+  else if (!black) winner = 'red';
+  else if (!sideHasMove(board, turn)) winner = opponent(turn);
+
+  const audit = rulesAuditTimeline(moves);
+  // Win takes precedence over draw (TC-08)
+  if (winner) {
+    return { done: true, result: (winner === 'red' ? 'ฝ่าย A ชนะ' : 'ฝ่าย B ชนะ'), reason: 'win', count16: audit.count16, repeat: audit.repeat };
+  }
+  if (audit.repeat >= 3) {
+    return { done: true, result: 'เสมอ: ตำแหน่งกระดานซ้ำครบ 3 ครั้ง', reason: 'repetition', count16: audit.count16, repeat: audit.repeat };
+  }
+  if (audit.count16 >= 32) {
+    return { done: true, result: 'เสมอ: ครบ 32 Ply (ฝ่ายละ 16 ก้าว)', reason: '16steps', count16: audit.count16, repeat: audit.repeat };
+  }
+  return { done: false, result: '', reason: '', count16: audit.count16, repeat: audit.repeat };
+}
+
+export function applyMoveToLines(lines, activeLineId, pointer, path, meta = {}) {
+  const parent = lines[activeLineId] || lines.main;
+  if (!parent) return { ok: false, message: 'ไม่พบสายการเดินหลัก' };
+  const ptr = Math.max(-1, Math.min(parent.moves.length - 1, Number(pointer)));
+  const beforeBoard = ptr < 0 ? parent.baseBoard.slice() : parent.moves[ptr].afterBoard.slice();
+  const turnBefore = ptr < 0 ? parent.baseTurn : parent.moves[ptr].turnAfter;
+
+  const checked = validateCompleteMove(beforeBoard, turnBefore, path);
+  if (!checked.ok) return checked;
+
+  const entry = {
+    n: (parent.basePly || 0) + ptr + 2,
+    side: turnBefore,
+    notation: checked.notation,
+    path: path.slice(),
+    captured: checked.captured.slice(),
+    beforeBoard: beforeBoard.slice(),
+    afterBoard: checked.board.slice(),
+    turnBefore,
+    turnAfter: checked.turnAfter,
+    promoted: checked.promoted,
+    comment: String(meta.comment || '').slice(0, 300),
+    badge: ['★', '!', '?'].includes(meta.badge) ? meta.badge : '',
+    at: new Date().toISOString()
+  };
+
+  let nextLineId = parent.id;
+  let nextPointer = ptr + 1;
+  let branched = false;
+  let branchName = '';
+
+  const existingNext = parent.moves[ptr + 1] || null;
+  if (existingNext && samePath(existingNext.path, entry.path)) {
+    nextPointer = ptr + 1;
+  } else if (ptr < parent.moves.length - 1) {
+    const child = Object.values(lines).find(
+      l => l.parentLineId === parent.id && l.parentPointer === ptr && l.moves.length > 0 && samePath(l.moves[0].path, entry.path)
+    );
+    if (child) {
+      nextLineId = child.id;
+      nextPointer = 0;
+      branchName = child.name;
+    } else {
+      const id = 'v_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 999);
+      const count = Object.values(lines).filter(l => l.id !== 'main').length + 1;
+      const name = meta.branchName || ('แนวเดินย่อย ' + count);
+      const basePly = (parent.basePly || 0) + ptr + 1;
+      const created = newLine(id, name, beforeBoard, turnBefore, parent.id, ptr, basePly);
+      created.moves.push(entry);
+      lines[id] = created;
+      nextLineId = id;
+      nextPointer = 0;
+      branched = true;
+      branchName = name;
+    }
+  } else {
+    entry.n = (parent.basePly || 0) + parent.moves.length + 1;
+    parent.moves.push(entry);
+    nextPointer = parent.moves.length - 1;
+  }
+
+  const targetLine = lines[nextLineId];
+  const finalMove = targetLine.moves[nextPointer];
+  const pth = finalMove.path;
+  const lastMove = { from: pth[Math.max(0, pth.length - 2)], to: pth[pth.length - 1] };
+
+  return {
+    ok: true,
+    lineId: nextLineId,
+    pointer: nextPointer,
+    move: finalMove,
+    board: finalMove.afterBoard.slice(),
+    turn: finalMove.turnAfter,
+    lastMove,
+    branched,
+    branchName
+  };
+}
+
+// ----------------------------------------------------------------------------
+// TXT v2.0 (Human-First) & TXT v1.0 (Legacy) SERIALIZER / PARSER
+// ----------------------------------------------------------------------------
+
+function isStandardStart(board, turn) {
+  const std = initialBoard();
+  return turn === 'red' && board.every((v, i) => v === std[i]);
+}
+
+export function formatStartCompact(board, turn) {
+  if (isStandardStart(board, turn)) return 'มาตรฐาน';
+  const a = [], ha = [], b = [], hb = [];
+  board.forEach((v, i) => {
+    if (v === P.RED) a.push(i + 1);
+    else if (v === P.RED_KING) ha.push(i + 1);
+    else if (v === P.BLACK) b.push(i + 1);
+    else if (v === P.BLACK_KING) hb.push(i + 1);
+  });
+  return `A:${a.join(',') || '-'} HA:${ha.join(',') || '-'} | B:${b.join(',') || '-'} HB:${hb.join(',') || '-'} | เดิน:${turn === 'black' ? 'B' : 'A'}`;
+}
+
+function parseStartCompact(str) {
+  const s = String(str || '').trim();
+  if (!s || s.startsWith('มาตรฐาน')) return { board: initialBoard(), turn: 'red' };
+  const board = Array(32).fill(P.EMPTY);
+  const put = (regex, piece) => {
+    const m = s.match(regex);
+    if (!m || !m[1] || m[1] === '-') return;
+    m[1].split(',').forEach(num => {
+      const idx = parseInt(num.trim(), 10) - 1;
+      if (idx >= 0 && idx < 32) board[idx] = piece;
+    });
+  };
+  put(/(?:^|\s|\|)A\s*[: ]?\s*([0-9,-]+)/i, P.RED);
+  put(/(?:^|\s|\|)HA\s*[: ]?\s*([0-9,-]+)/i, P.RED_KING);
+  put(/(?:^|\s|\|)B\s*[: ]?\s*([0-9,-]+)/i, P.BLACK);
+  put(/(?:^|\s|\|)HB\s*[: ]?\s*([0-9,-]+)/i, P.BLACK_KING);
+  const tm = s.match(/เดิน\s*[: ]?\s*([AB])/i);
+  const turn = tm && tm[1].toUpperCase() === 'B' ? 'black' : 'red';
+  return { board, turn };
+}
+
+function formatLineMovesV2(lines, lineId) {
+  const line = lines[lineId];
+  if (!line || !line.moves.length) return '';
+  const parts = [];
+  for (let i = 0; i < line.moves.length; i++) {
+    const m = line.moves[i];
+    const ply = (line.basePly || 0) + i + 1;
+    const moveNo = Math.floor((ply - 1) / 2) + 1;
+    const isRed = m.side === 'red';
+    let token = '';
+    if (isRed) token += `${moveNo}. `;
+    else if (i === 0) token += `${moveNo}... `;
+    token += m.notation + (m.badge || '');
+    if (m.comment && m.comment.trim()) {
+      token += ` {${m.comment.trim().replace(/[{}]/g, '')}}`;
+    }
+    parts.push(token);
+    // Attach child variations branching right BEFORE the next move (parentPointer === i)
+    const children = Object.values(lines).filter(l => l.parentLineId === lineId && l.parentPointer === i);
+    for (const child of children) {
+      const sub = formatLineMovesV2(lines, child.id);
+      if (sub) parts.push(`(${sub})`);
+    }
+  }
+  return parts.join(' ');
+}
+
+function squareFromNorm(x, y) {
+  const c = Math.max(0, Math.min(7, Math.floor(x * 8)));
+  const r = Math.max(0, Math.min(7, Math.floor(y * 8)));
+  const idx = rcToIdx(r, c);
+  return idx >= 0 ? idx + 1 : 0;
+}
+
+function normCenterFromSquare(sqNum) {
+  const idx = Number(sqNum) - 1;
+  if (idx < 0 || idx > 31) return { x: 0.5, y: 0.5 };
+  const [r, c] = idxToRC(idx);
+  return { x: (c + 0.5) / 8, y: (r + 0.5) / 8 };
+}
+
+export function serializeTxtV2(session) {
+  const lines = session.lines || { main: newLine('main', 'แนวหลัก', initialBoard(), 'red') };
+  const main = lines.main;
+  const dateStr = (session.createdAt || new Date().toISOString()).slice(0, 10);
+  const out = [
+    'NAKORN TRANG MAHOS • TXT v2.0',
+    `ชื่อการฝึก : ${session.title || 'การฝึกซ้อมหมากฮอสไทย'}`,
+    `วันที่ : ${dateStr}`,
+    `ฝ่าย A : ${session.playerA || 'ผู้เล่น A'} | ฝ่าย B : ${session.playerB || 'ผู้เล่น B'}`,
+    `เป้าหมาย : ${session.goal || 'ฝึกอิสระ'} | ผล : ${session.result || '-'}`,
+    '',
+    '[START]',
+    formatStartCompact(main.baseBoard, main.baseTurn),
+    '',
+    '[MOVES]'
+  ];
+  const moveStr = formatLineMovesV2(lines, 'main');
+  out.push(moveStr || '-');
+
+  // Drawings section (compact, only if drawings exist)
+  const drawLines = [];
+  const annSets = session.annotationSets || {};
+  for (const [key, items] of Object.entries(annSets)) {
+    if (!Array.isArray(items) || !items.length) continue;
+    const cmds = [];
+    for (const a of items) {
+      const col = a.color || a.style || 'gold';
+      if (a.type === 'arrow') {
+        const s1 = squareFromNorm(a.x1, a.y1), s2 = squareFromNorm(a.x2, a.y2);
+        if (s1 && s2) cmds.push(`arrow(${s1}->${s2}, ${col})`);
+      } else if (a.type === 'circle') {
+        const sc = squareFromNorm(a.cx, a.cy);
+        if (sc) cmds.push(`circle(${sc}, ${col})`);
+      } else if (a.type === 'highlight') {
+        const idx = rcToIdx(a.row, a.col);
+        if (idx >= 0) cmds.push(`mark(${idx + 1}, ${col})`);
+      } else if (a.type === 'text' && a.text) {
+        const st = squareFromNorm(a.x, a.y);
+        if (st) cmds.push(`text(${st}, "${String(a.text).replace(/"/g, "'")}", ${col})`);
+      }
+    }
+    if (cmds.length) drawLines.push(`@${key} : ${cmds.join(', ')}`);
+  }
+  if (drawLines.length) {
+    out.push('', '[DRAWINGS]', ...drawLines);
+  }
+
+  out.push('', '[NOTE]', (session.notes || '-').trim() || '-');
+  return out.join('\n');
+}
+
+function tokenizeMovesV2(str) {
+  const tokens = [];
+  let i = 0;
+  const n = str.length;
+  while (i < n) {
+    const ch = str[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '(' || ch === ')') { tokens.push({ type: ch }); i++; continue; }
+    if (ch === '{') {
+      let j = i + 1, text = '';
+      while (j < n && str[j] !== '}') { text += str[j++]; }
+      tokens.push({ type: 'comment', value: text.trim() });
+      i = j + 1;
+      continue;
+    }
+    let j = i;
+    while (j < n && !/[\s(){}]/.test(str[j])) j++;
+    const word = str.slice(i, j);
+    i = j;
+    // Skip move numbers like "1." or "12..."
+    if (/^\d+\.+$/.test(word)) continue;
+    // Match move token like "25-21", "12x19x26H", "26–21★", "17-13!"
+    const mm = word.match(/^(\d+(?:[-–x×]\d+)+)(H)?([★!?])?$/i);
+    if (mm) {
+      const nums = mm[1].split(/[-–x×]/i).map(v => parseInt(v, 10) - 1);
+      tokens.push({ type: 'move', path: nums, badge: mm[3] || '' });
+    }
+  }
+  return tokens;
+}
+
+export function parseTrainingText(rawText) {
+  const text = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!text) throw new Error('ข้อความว่างเปล่า');
+
+  // 1) Legacy TXT v1.0 detection
+  if (text.startsWith('NAKORN TRANG MAHOS TRAINING ONLINE • TXT v1.0')) {
+    const marker = '[DATA_JSON]\n';
+    const idx = text.indexOf(marker);
+    if (idx < 0) throw new Error('ไฟล์ TXT v1.0 ไม่มีส่วน [DATA_JSON]');
+    const obj = JSON.parse(text.slice(idx + marker.length).trim());
+    const mainBase = obj.lines?.main?.baseBoard || obj.board || initialBoard();
+    const mainTurn = obj.lines?.main?.baseTurn || obj.turn || 'red';
+    const lines = obj.lines && obj.lines.main ? obj.lines : { main: newLine('main', 'แนวหลัก', mainBase, mainTurn) };
+    return {
+      title: obj.title || 'นำเข้าจาก TXT v1.0',
+      playerA: obj.playerA || 'ผู้เล่น A',
+      playerB: obj.playerB || 'ผู้เล่น B',
+      goal: obj.goal || 'ฝึกอิสระ',
+      result: obj.result || '',
+      notes: obj.notes || obj.session?.notes || '',
+      lines,
+      annotationSets: obj.annotationSets || {},
+      format: 'TXT1'
+    };
+  }
+
+  // 2) TXT v2.0 or raw move list
+  const getHeader = (label) => {
+    const m = text.match(new RegExp('^' + label + '\\s*:\\s*([^|\\n]+)', 'm'));
+    return m ? m[1].trim() : '';
+  };
+  const getInlineHeader = (label) => {
+    const m = text.match(new RegExp(label + '\\s*:\\s*([^|\\n]+)'));
+    return m ? m[1].trim() : '';
+  };
+  const getSection = (name) => {
+    const m = text.match(new RegExp('\\[' + name + '\\]\\n([\\s\\S]*?)(?=\\n\\[[A-Z_]+\\]\\n|$)'));
+    return m ? m[1].trim() : '';
+  };
+
+  const title = getHeader('ชื่อการฝึก') || 'นำเข้าจากข้อความ';
+  const playerA = getInlineHeader('ฝ่าย A') || 'ผู้เล่น A';
+  const playerB = getInlineHeader('ฝ่าย B') || 'ผู้เล่น B';
+  const goal = getInlineHeader('เป้าหมาย') || 'ฝึกอิสระ';
+  const rawResult = getInlineHeader('ผล');
+  const result = rawResult && rawResult !== '-' ? rawResult : '';
+  const rawNote = getSection('NOTE');
+  const notes = rawNote && rawNote !== '-' ? rawNote : '';
+
+  const startSec = getSection('START');
+  const { board: startBoard, turn: startTurn } = parseStartCompact(startSec);
+  const movesSec = getSection('MOVES') || (text.includes('[START]') ? '' : text);
+
+  const lines = { main: newLine('main', 'แนวหลัก', startBoard, startTurn, null, -1, 0) };
+  const tokens = tokenizeMovesV2(movesSec);
+
+  let pos = 0;
+  function parseBranch(lineId, startPtr) {
+    let curLineId = lineId;
+    let curPtr = startPtr;
+    while (pos < tokens.length) {
+      const tok = tokens[pos];
+      if (tok.type === ')') { pos++; return; }
+      if (tok.type === '(') {
+        pos++;
+        // Branch forks from the position BEFORE the last played move, or at curPtr
+        const forkPtr = curPtr;
+        parseBranch(curLineId, forkPtr);
+        continue;
+      }
+      if (tok.type === 'comment') {
+        const line = lines[curLineId];
+        if (line && curPtr >= 0 && line.moves[curPtr]) {
+          line.moves[curPtr].comment = tok.value;
+        }
+        pos++;
+        continue;
+      }
+      if (tok.type === 'move') {
+        pos++;
+        const res = applyMoveToLines(lines, curLineId, curPtr, tok.path, { badge: tok.badge });
+        if (!res.ok) {
+          throw new Error(`ตาเดิน ${tok.path.map(x => x + 1).join('-')} ไม่ถูกกติกา: ${res.message}`);
+        }
+        curLineId = res.lineId;
+        curPtr = res.pointer;
+      }
+    }
+  }
+
+  parseBranch('main', -1);
+
+  // Parse optional [DRAWINGS]
+  const annotationSets = {};
+  const drawSec = getSection('DRAWINGS');
+  if (drawSec) {
+    for (const lineStr of drawSec.split('\n')) {
+      const lm = lineStr.trim().match(/^@([^\s:]+)\s*:\s*(.+)$/);
+      if (!lm) continue;
+      const key = lm[1].includes('@') ? lm[1] : `main@${lm[1]}`;
+      const list = [];
+      const regex = /(arrow|circle|mark|text)\(([^)]+)\)/g;
+      let m;
+      while ((m = regex.exec(lm[2])) !== null) {
+        const kind = m[1], body = m[2];
+        if (kind === 'arrow') {
+          const am = body.match(/(\d+)\s*->\s*(\d+)(?:\s*,\s*(\w+))?/);
+          if (am) {
+            const p1 = normCenterFromSquare(am[1]), p2 = normCenterFromSquare(am[2]);
+            list.push({ id: 'ann_' + list.length, type: 'arrow', color: am[3] || 'gold', x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
+          }
+        } else if (kind === 'circle') {
+          const cm = body.match(/(\d+)(?:\s*,\s*(\w+))?/);
+          if (cm) {
+            const pc = normCenterFromSquare(cm[1]);
+            list.push({ id: 'ann_' + list.length, type: 'circle', color: cm[2] || 'gold', cx: pc.x, cy: pc.y, r: 0.055 });
+          }
+        } else if (kind === 'mark') {
+          const mm = body.match(/(\d+)(?:\s*,\s*(\w+))?/);
+          if (mm) {
+            const idx = parseInt(mm[1], 10) - 1;
+            if (idx >= 0 && idx < 32) {
+              const [row, col] = idxToRC(idx);
+              list.push({ id: 'ann_' + list.length, type: 'highlight', color: mm[2] || 'gold', row, col });
+            }
+          }
+        } else if (kind === 'text') {
+          const tm = body.match(/(\d+)\s*,\s*"([^"]+)"(?:\s*,\s*(\w+))?/);
+          if (tm) {
+            const pt = normCenterFromSquare(tm[1]);
+            list.push({ id: 'ann_' + list.length, type: 'text', color: tm[3] || 'gold', x: pt.x, y: pt.y, text: tm[2] });
+          }
+        }
+      }
+      if (list.length) annotationSets[key] = list;
+    }
+  }
+
+  return { title, playerA, playerB, goal, result, notes, lines, annotationSets, format: 'TXT2' };
+}
