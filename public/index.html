@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#061319">
-  <title>NAKORN TRANG MAHOS TRAINING ONLINE v5.3.2</title>
+  <title>NAKORN TRANG MAHOS TRAINING ONLINE v5.3.3</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -374,13 +374,41 @@
     .player-meta { min-width: 0; }
     .player-name {
       font-size: 13px; font-weight: 700;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px;
-      display: flex; align-items: center; gap: 6px;
+      white-space: nowrap; overflow: hidden; max-width: 230px;
+      display: flex; align-items: center; gap: 5px;
     }
     .turn-tag {
       font-size: 10px; padding: 2px 7px; border-radius: 999px;
       background: var(--accent-coach-soft); color: var(--accent-coach); font-weight: 700;
     }
+    .edit-name-btn {
+      border: 1px solid var(--line);
+      background: var(--bg-chip);
+      color: var(--text-muted);
+      border-radius: 6px;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .edit-name-btn:hover {
+      color: var(--accent-coach);
+      border-color: var(--accent-coach);
+      background: var(--accent-coach-soft);
+    }
+    .player-name-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .player-name-text.editable { cursor: pointer; }
+    .player-name-text.editable:hover { color: var(--accent-coach); }
     .ready-pill {
       font-size: 10px; padding: 1px 6px; border-radius: 999px;
       border: 1px solid var(--line); color: var(--text-muted);
@@ -897,7 +925,7 @@
       .workspace { grid-template-columns: minmax(0, 1fr); }
       .board-stage { padding: 6px 8px; gap: 6px; }
       .player-bar { padding: 5px 10px; }
-      .player-name { max-width: 135px; font-size: 12px; }
+      .player-name { max-width: 185px; font-size: 12px; }
       .topbar { padding: 0 6px; gap: 4px; }
       .topbar-left, .topbar-right { gap: 4px; }
       .topbar .btn-sm { padding: 5px 7px; font-size: 11px; white-space: nowrap; }
@@ -930,7 +958,7 @@
           <div class="brand-badge">♛</div>
           <div class="brand-text">
             <small>NAKORN TRANG MAHOS</small>
-            <h1>TRAINING ONLINE <span style="color:var(--accent-coach);font-size:0.72em;">v5.3.2</span></h1>
+            <h1>TRAINING ONLINE <span style="color:var(--accent-coach);font-size:0.72em;">v5.3.3</span></h1>
           </div>
         </div>
         <div class="hub-header-actions">
@@ -1032,7 +1060,7 @@
           <div class="player-left">
             <div id="topAvatar" class="avatar b">B<i id="topPresence" class="presence-dot online"></i></div>
             <div class="player-meta">
-              <div class="player-name"><span id="topName">ผู้เล่น B</span><span id="topTurnTag" class="turn-tag hidden">● ตาเดิน</span><span id="topReadyTag" class="ready-pill hidden">รอพร้อม</span></div>
+              <div class="player-name"><span id="topName" class="player-name-text">ผู้เล่น B</span><button id="topEditNameBtn" class="edit-name-btn hidden" title="แก้ไขชื่อผู้เล่น" aria-label="แก้ไขชื่อผู้เล่น">✎</button><span id="topTurnTag" class="turn-tag hidden">● ตาเดิน</span><span id="topReadyTag" class="ready-pill hidden">รอพร้อม</span></div>
               <div id="topSub" class="player-sub">ฝ่าย B • เดินหลัง</div>
             </div>
           </div>
@@ -1098,7 +1126,7 @@
           <div class="player-left">
             <div id="botAvatar" class="avatar a">A<i id="botPresence" class="presence-dot online"></i></div>
             <div class="player-meta">
-              <div class="player-name"><span id="botName">ผู้เล่น A</span><span id="botTurnTag" class="turn-tag">● ตาเดิน</span><span id="botReadyTag" class="ready-pill hidden">รอพร้อม</span></div>
+              <div class="player-name"><span id="botName" class="player-name-text">ผู้เล่น A</span><button id="botEditNameBtn" class="edit-name-btn hidden" title="แก้ไขชื่อผู้เล่น" aria-label="แก้ไขชื่อผู้เล่น">✎</button><span id="botTurnTag" class="turn-tag">● ตาเดิน</span><span id="botReadyTag" class="ready-pill hidden">รอพร้อม</span></div>
               <div id="botSub" class="player-sub">ฝ่าย A • เดินก่อน</div>
             </div>
           </div>
@@ -1224,6 +1252,7 @@
     const $ = (s) => document.querySelector(s);
     const $$ = (s) => [...document.querySelectorAll(s)];
     const RESUME_KEY = 'ntmto_v53_resume';
+    const NAME_KEY = 'ntmto_player_name';
 
     const PALETTES = {
       pearl:   { aL:'#d46b74', aB:'#9b3138', aD:'#5e181e', bL:'#ffffff', bB:'#e7e1d4', bD:'#a69d8d' },
@@ -1348,6 +1377,7 @@
         version: 0,
         me: null,
         seats: { red: null, black: null },
+        seatLabels: { red: '', black: '' },
         participants: [],
         meetUrl: '',
         joinPolicy: 'choose',
@@ -1653,6 +1683,82 @@
 
     function isHost() { return !app.room.online || !!app.room.me?.isHost; }
     function isPrivileged() { return !app.room.online || isHost() || app.room.me?.role === 'coach'; }
+
+    function getSeatDisplayName(side) {
+      if (!app.room.online) return side === 'red' ? app.playerA : app.playerB;
+      const seated = app.room.seats?.[side];
+      if (seated?.name) return seated.name;
+      const lbl = app.room.seatLabels?.[side];
+      if (lbl) return lbl;
+      return side === 'red' ? 'ว่าง (ฝ่าย A)' : 'ว่าง (ฝ่าย B)';
+    }
+
+    function getSeatExportName(side) {
+      if (!app.room.online) return side === 'red' ? app.playerA : app.playerB;
+      return app.room.seats?.[side]?.name || app.room.seatLabels?.[side] || (side === 'red' ? 'ผู้เล่น A' : 'ผู้เล่น B');
+    }
+
+    function canEditSeatName(side) {
+      if (!app.room.online) return true;
+      const seated = app.room.seats?.[side];
+      if (seated) return seated.memberId === app.room.me?.memberId || isPrivileged();
+      return isPrivileged();
+    }
+
+    function syncSavedLocalName(newName) {
+      const clean = String(newName || '').trim().slice(0, 40);
+      if (!clean) return;
+      localStorage.setItem(NAME_KEY, clean);
+      if ($('#hubNameInput')) $('#hubNameInput').value = clean;
+      try {
+        const saved = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
+        if (saved && saved.code === app.room.code) {
+          saved.name = clean;
+          localStorage.setItem(RESUME_KEY, JSON.stringify(saved));
+        }
+      } catch (_) {}
+    }
+
+    function openRenameModal({ side = null, targetMemberId = null, currentName = '', title = '✎ แก้ไขชื่อผู้เล่น' } = {}) {
+      const defaultVal = (currentName && !currentName.startsWith('ว่าง (')) ? currentName : '';
+      openModal(`
+        <div class="modal-head"><h3>${escapeHtml(title)}</h3><button class="btn btn-sm close-modal">×</button></div>
+        <label style="font-size:12px;">ชื่อที่ต้องการแสดงในห้อง (สูงสุด 40 ตัวอักษร)
+          <input id="renameModalInput" class="input" maxlength="40" value="${escapeHtml(defaultVal)}" placeholder="กรอกชื่อผู้เล่น..." style="margin-top:6px;">
+        </label>
+        <div class="modal-actions">
+          <button class="btn close-modal">ยกเลิก</button>
+          <button id="renameSaveBtn" class="btn btn-coach">บันทึกชื่อ</button>
+        </div>
+      `);
+      const inp = $('#renameModalInput');
+      setTimeout(() => { inp?.focus(); inp?.select(); }, 30);
+      const submit = () => {
+        const name = (inp?.value || '').trim().slice(0, 40);
+        if (!name) return toast('กรุณากรอกชื่อผู้เล่น', 'err');
+        closeModal();
+        if (!app.room.online) {
+          if (side === 'black') app.playerB = name;
+          else { app.playerA = name; syncSavedLocalName(name); }
+          renderAll({ skipBoard: true });
+          toast(`เปลี่ยนชื่อเป็น "${name}" แล้ว`, 'ok');
+          return;
+        }
+        const payload = { type: 'rename', name };
+        if (side) payload.seat = side;
+        if (targetMemberId) payload.targetMemberId = targetMemberId;
+        wsSend(payload);
+        const editingSelf = (!side && (!targetMemberId || targetMemberId === app.room.me?.memberId)) ||
+          (side && app.room.seats?.[side]?.memberId === app.room.me?.memberId);
+        if (editingSelf) syncSavedLocalName(name);
+        toast(`เปลี่ยนชื่อเป็น "${name}" แล้ว`, 'ok');
+      };
+      $('#renameSaveBtn').onclick = submit;
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submit();
+        if (e.key === 'Escape') closeModal();
+      });
+    }
 
     function viewLineId() { return app.coachMode.active ? app.coachMode.lineId : app.activeLineId; }
     function viewPointer() { return app.coachMode.active ? app.coachMode.pointer : app.pointer; }
@@ -2001,8 +2107,8 @@
       $('#moveMetaEditor').classList.toggle('hidden', !priv);
 
       // Player Bars (respecting local flip)
-      const redName = online ? (app.room.seats.red?.name || 'ว่าง (ฝ่าย A)') : app.playerA;
-      const blackName = online ? (app.room.seats.black?.name || 'ว่าง (ฝ่าย B)') : app.playerB;
+      const redName = getSeatDisplayName('red');
+      const blackName = getSeatDisplayName('black');
       const redOnline = online ? !!app.room.seats.red?.online : true;
       const blackOnline = online ? !!app.room.seats.black?.online : true;
       const redReady = online ? !!app.room.seats.red?.ready : true;
@@ -2010,13 +2116,20 @@
       const waitMatch = online && app.mode === 'match' && !app.room.sessionStarted;
 
       const topIsRed = app.flipped;
+      const topSide = topIsRed ? 'red' : 'black';
+      const botSide = topIsRed ? 'black' : 'red';
+      const canEditTop = canEditSeatName(topSide);
+      const canEditBot = canEditSeatName(botSide);
+
       $('#topAvatar').className = 'avatar ' + (topIsRed ? 'a' : 'b');
       $('#topAvatar').childNodes[0].textContent = topIsRed ? 'A' : 'B';
       $('#topPresence').className = 'presence-dot ' + ((topIsRed ? redOnline : blackOnline) ? 'online' : '');
       $('#topName').textContent = topIsRed ? redName : blackName;
+      $('#topName').classList.toggle('editable', canEditTop);
+      $('#topEditNameBtn').classList.toggle('hidden', !canEditTop);
       $('#topSub').textContent = topIsRed ? 'ฝ่าย A • เดินก่อน' : 'ฝ่าย B • เดินหลัง';
-      $('#topTurnTag').classList.toggle('hidden', vs.turn !== (topIsRed ? 'red' : 'black'));
-      $('#topPlayerBar').classList.toggle('active-turn', vs.turn === (topIsRed ? 'red' : 'black') && app.status === 'playing');
+      $('#topTurnTag').classList.toggle('hidden', vs.turn !== topSide);
+      $('#topPlayerBar').classList.toggle('active-turn', vs.turn === topSide && app.status === 'playing');
       $('#topReadyTag').classList.toggle('hidden', !waitMatch);
       $('#topReadyTag').textContent = (topIsRed ? redReady : blackReady) ? 'พร้อม' : 'รอพร้อม';
       $('#topReadyTag').classList.toggle('ok', topIsRed ? redReady : blackReady);
@@ -2025,9 +2138,11 @@
       $('#botAvatar').childNodes[0].textContent = topIsRed ? 'B' : 'A';
       $('#botPresence').className = 'presence-dot ' + ((topIsRed ? blackOnline : redOnline) ? 'online' : '');
       $('#botName').textContent = topIsRed ? blackName : redName;
+      $('#botName').classList.toggle('editable', canEditBot);
+      $('#botEditNameBtn').classList.toggle('hidden', !canEditBot);
       $('#botSub').textContent = topIsRed ? 'ฝ่าย B • เดินหลัง' : 'ฝ่าย A • เดินก่อน';
-      $('#botTurnTag').classList.toggle('hidden', vs.turn !== (topIsRed ? 'black' : 'red'));
-      $('#botPlayerBar').classList.toggle('active-turn', vs.turn === (topIsRed ? 'black' : 'red') && app.status === 'playing');
+      $('#botTurnTag').classList.toggle('hidden', vs.turn !== botSide);
+      $('#botPlayerBar').classList.toggle('active-turn', vs.turn === botSide && app.status === 'playing');
       $('#botReadyTag').classList.toggle('hidden', !waitMatch);
       $('#botReadyTag').textContent = (topIsRed ? blackReady : redReady) ? 'พร้อม' : 'รอพร้อม';
       $('#botReadyTag').classList.toggle('ok', topIsRed ? blackReady : redReady);
@@ -2778,6 +2893,7 @@
       app.room.version = r.version;
       app.room.me = r.me;
       app.room.seats = r.seats || { red: null, black: null };
+      app.room.seatLabels = r.seatLabels || { red: '', black: '' };
       app.room.participants = r.participants || [];
       app.room.meetUrl = r.meetUrl || '';
       app.room.joinPolicy = r.joinPolicy || 'choose';
@@ -2934,20 +3050,25 @@
 
     function openMembersModal() {
       const host = isHost();
+      const priv = isPrivileged();
+      const myId = app.room.me?.memberId;
       const rows = app.room.participants.map(p => {
+        const isMe = p.memberId === myId;
+        const canRename = isMe || priv;
         const badge = p.isHost ? 'Host' : (p.role === 'coach' ? 'Coach' : (p.seat === 'red' ? 'ผู้เล่น A' : p.seat === 'black' ? 'ผู้เล่น B' : 'ผู้ชม'));
         return `<div class="member-row">
           <div>
-            <b>${escapeHtml(p.name)}</b> <span style="font-size:11px;color:${p.online ? '#46d493' : 'var(--text-muted)'};">● ${p.online ? 'ออนไลน์' : 'ออฟไลน์'}</span>
+            <b>${escapeHtml(p.name)}</b>${isMe ? ' <span style="font-size:10px;color:var(--accent-coach);">(คุณ)</span>' : ''} <span style="font-size:11px;color:${p.online ? '#46d493' : 'var(--text-muted)'};">● ${p.online ? 'ออนไลน์' : 'ออฟไลน์'}</span>
             <div style="font-size:11px;color:var(--text-muted);">${badge}</div>
           </div>
-          ${host ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn btn-sm" data-mseat="red" data-mid="${p.memberId}">ฝ่าย A</button>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            ${canRename ? `<button class="btn btn-sm" data-mrename="${p.memberId}" data-mname="${escapeHtml(p.name)}">✎ แก้ชื่อ</button>` : ''}
+            ${host ? `<button class="btn btn-sm" data-mseat="red" data-mid="${p.memberId}">ฝ่าย A</button>
             <button class="btn btn-sm" data-mseat="black" data-mid="${p.memberId}">ฝ่าย B</button>
             ${p.isHost ? '' : `<button class="btn btn-sm" data-mrole="coach" data-mid="${p.memberId}">Coach</button>
             <button class="btn btn-sm" data-mrole="observer" data-mid="${p.memberId}">ผู้ชม</button>
-            <button class="btn btn-danger btn-sm" data-mkick="${p.memberId}">นำออก</button>`}
-          </div>` : ''}
+            <button class="btn btn-danger btn-sm" data-mkick="${p.memberId}">นำออก</button>`}` : ''}
+          </div>
         </div>`;
       }).join('');
 
@@ -2961,6 +3082,15 @@
           </div>
         ` : ''}
       `);
+      $$('[data-mrename]').forEach(b => b.onclick = () => {
+        const mid = b.dataset.mrename;
+        const curName = b.dataset.mname || '';
+        openRenameModal({
+          targetMemberId: mid,
+          currentName: curName,
+          title: mid === myId ? '✎ แก้ไขชื่อของคุณ' : `✎ แก้ไขชื่อสมาชิก`
+        });
+      });
       if (host) {
         $$('[data-mseat]').forEach(b => b.onclick = () => { wsSend({ type: 'seat_action', action: 'assign_seat', targetMemberId: b.dataset.mid, seat: b.dataset.mseat }); closeModal(); });
         $$('[data-mrole]').forEach(b => b.onclick = () => { wsSend({ type: 'seat_action', action: 'set_role', targetMemberId: b.dataset.mid, role: b.dataset.mrole }); closeModal(); });
@@ -2976,8 +3106,8 @@
     function openTxtModal(initialTab = 'export') {
       const txtContent = Core.serializeTxtV2({
         title: app.title,
-        playerA: app.room.online ? (app.room.seats.red?.name || 'ผู้เล่น A') : app.playerA,
-        playerB: app.room.online ? (app.room.seats.black?.name || 'ผู้เล่น B') : app.playerB,
+        playerA: getSeatExportName('red'),
+        playerB: getSeatExportName('black'),
         goal: app.goal,
         result: app.result,
         notes: app.notes,
@@ -3020,7 +3150,7 @@
       $('#txtTitleIn').oninput = () => {
         app.title = $('#txtTitleIn').value.trim() || 'การฝึกซ้อมหมากฮอสไทย';
         $('#txtOutBox').value = Core.serializeTxtV2({
-          title: app.title, playerA: app.playerA, playerB: app.playerB,
+          title: app.title, playerA: getSeatExportName('red'), playerB: getSeatExportName('black'),
           goal: app.goal, result: app.result, notes: app.notes,
           lines: app.lines, annotationSets: app.annotationSets
         });
@@ -3091,9 +3221,10 @@
       openModal(`
         <div class="modal-head"><h3>⋮ เครื่องมือและการตั้งค่า</h3><button class="btn btn-sm close-modal">×</button></div>
         <div style="display:grid;gap:8px;">
+          ${app.room.online ? `<button id="mRenameMe" class="btn btn-coach">✎ แก้ไขชื่อของฉัน (${escapeHtml(app.room.me?.name || '')})</button>` : `<button id="mRenameA" class="btn">✎ แก้ไขชื่อผู้เล่น A (${escapeHtml(app.playerA)})</button><button id="mRenameB" class="btn">✎ แก้ไขชื่อผู้เล่น B (${escapeHtml(app.playerB)})</button>`}
           ${!app.room.online ? `<button id="mGoOnline" class="btn btn-live">🌐 เปิดกระดานนี้เป็นห้องออนไลน์</button>` : ''}
           ${app.room.online ? `<button id="mInvite" class="btn">⌁ เชิญสมาชิก / QR Code / Google Meet</button>` : ''}
-          ${app.room.online ? `<button id="mMembers" class="btn">👥 จัดการสมาชิกในห้อง (${app.room.participants.length})</button>` : ''}
+          ${app.room.online ? `<button id="mMembers" class="btn">👥 สมาชิกในห้อง / แก้ชื่อ (${app.room.participants.length})</button>` : ''}
           ${isPrivileged() ? `<button id="mSetup" class="btn">⚙ ตั้งกระดาน / โจทย์ฝึก (Smart Setup)</button>` : ''}
           <button id="mHints" class="btn">◎ ตัวช่วยทางเดิน (Move Hints): ${app.moveHints ? 'เปิดอยู่' : 'ปิดอยู่'}</button>
           <button id="mFocus" class="btn">⚡ โหมดประหยัดเอฟเฟกต์ (Match Focus): ${app.matchFocus ? 'เปิด' : 'ปิด'}</button>
@@ -3110,6 +3241,9 @@
       `);
       $('#mPalette').value = app.palette;
       $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_palette', app.palette); applyThemeAndPalette(); };
+      if ($('#mRenameMe')) $('#mRenameMe').onclick = () => { openRenameModal({ targetMemberId: app.room.me?.memberId, currentName: app.room.me?.name || '', title: '✎ แก้ไขชื่อของคุณ' }); };
+      if ($('#mRenameA')) $('#mRenameA').onclick = () => { openRenameModal({ side: 'red', currentName: app.playerA, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย A' }); };
+      if ($('#mRenameB')) $('#mRenameB').onclick = () => { openRenameModal({ side: 'black', currentName: app.playerB, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย B' }); };
       if ($('#mGoOnline')) $('#mGoOnline').onclick = () => { closeModal(); createOnlineRoom({ mode: 'practice', fromCurrentBoard: true }); };
       if ($('#mInvite')) $('#mInvite').onclick = () => { closeModal(); openInviteModal(); };
       if ($('#mMembers')) $('#mMembers').onclick = () => { closeModal(); openMembersModal(); };
@@ -3502,6 +3636,26 @@
       $('#saveMoveCommentBtn').onclick = () => saveMeta();
       $$('.badge-opt').forEach(b => b.onclick = () => saveMeta(b.dataset.badge));
 
+      // Player Name Editing on Top & Bottom Player Bars
+      const triggerSeatRename = (barPos) => {
+        const side = (barPos === 'top') ? (app.flipped ? 'red' : 'black') : (app.flipped ? 'black' : 'red');
+        if (!canEditSeatName(side)) return;
+        const sideLabel = side === 'red' ? 'ฝ่าย A' : 'ฝ่าย B';
+        openRenameModal({
+          side,
+          currentName: getSeatDisplayName(side),
+          title: `✎ แก้ไขชื่อผู้เล่น (${sideLabel})`
+        });
+      };
+      $('#topEditNameBtn').onclick = (e) => { e.stopPropagation(); triggerSeatRename('top'); };
+      $('#botEditNameBtn').onclick = (e) => { e.stopPropagation(); triggerSeatRename('bot'); };
+      $('#topName').onclick = () => triggerSeatRename('top');
+      $('#botName').onclick = () => triggerSeatRename('bot');
+      $('#hubNameInput').addEventListener('change', () => {
+        const v = $('#hubNameInput').value.trim();
+        if (v) localStorage.setItem(NAME_KEY, v);
+      });
+
       window.addEventListener('resize', () => { updateBoardSize(); if (app.screen === 'game') renderAll({ skipBoard: true }); });
       window.addEventListener('orientationchange', () => setTimeout(() => { updateBoardSize(); if (app.screen === 'game') renderAll(); }, 180));
       bindBoardPointer();
@@ -3509,6 +3663,11 @@
     }
 
     // Boot
+    const savedLocalName = localStorage.getItem(NAME_KEY);
+    if (savedLocalName && $('#hubNameInput')) {
+      $('#hubNameInput').value = savedLocalName;
+      app.playerA = savedLocalName;
+    }
     buildBoardGrid();
     applyThemeAndPalette();
     bindEvents();
