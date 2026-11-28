@@ -256,6 +256,7 @@ export class MahosRoom extends DurableObject {
       decision: room.decision,
       clock: room.clock,
       seats: { red: seatPack(room.seats.red), black: seatPack(room.seats.black) },
+      seatLabels: room.seatLabels || { red: "", black: "" },
       participants,
       observerCount: participants.filter(p => !p.seat && p.role === "observer").length,
       memberCount: participants.length,
@@ -345,6 +346,7 @@ export class MahosRoom extends DurableObject {
         decision: { offer: null },
         clock,
         seats: { red: host.seat === "red" ? memberId : null, black: null },
+        seatLabels: { red: "", black: "" },
         participants: { [memberId]: host },
         recentMutationIds: []
       };
@@ -747,6 +749,47 @@ export class MahosRoom extends DurableObject {
       return;
     }
 
+    // 8.5) Rename Player / Member (Everyone can rename themselves; Host/Coach can rename any member or seat label)
+    if (msg.type === "rename") {
+      const newName = String(msg.name || "").trim().slice(0, 40);
+      if (!newName) return sendErr("กรุณากรอกชื่อผู้เล่น");
+
+      if (msg.seat === "red" || msg.seat === "black") {
+        const seatedId = room.seats[msg.seat];
+        if (seatedId && room.participants[seatedId]) {
+          if (seatedId !== actor.memberId && !this.isPrivileged(actor)) {
+            return sendErr("คุณแก้ไขได้เฉพาะชื่อของตัวเองเท่านั้น");
+          }
+          room.participants[seatedId].name = newName;
+          if (room.decision?.offer?.byMemberId === seatedId) {
+            room.decision.offer.byName = newName;
+          }
+        } else {
+          if (!this.isPrivileged(actor)) {
+            return sendErr("เฉพาะ Host/Coach เท่านั้นที่ตั้งชื่อฝั่งที่ยังว่างได้");
+          }
+          room.seatLabels = room.seatLabels || { red: "", black: "" };
+          room.seatLabels[msg.seat] = newName;
+        }
+      } else {
+        const targetId = msg.targetMemberId || actor.memberId;
+        const target = room.participants[targetId];
+        if (!target) return sendErr("ไม่พบสมาชิก");
+        if (targetId !== actor.memberId && !this.isPrivileged(actor)) {
+          return sendErr("คุณแก้ไขได้เฉพาะชื่อของตัวเองเท่านั้น");
+        }
+        target.name = newName;
+        if (room.decision?.offer?.byMemberId === targetId) {
+          room.decision.offer.byName = newName;
+        }
+      }
+
+      room.version += 1;
+      await this.saveRoom();
+      this.broadcastState(room);
+      return;
+    }
+
     // 9) Room & Seat Management (Ready, Start Match, Assign Seat, Swap, Kick, Meet URL, Clock)
     if (msg.type === "seat_action") {
       const act = String(msg.action || "");
@@ -782,6 +825,11 @@ export class MahosRoom extends DurableObject {
         room.seats.black = rId || null;
         if (room.seats.red && room.participants[room.seats.red]) room.participants[room.seats.red].seat = "red";
         if (room.seats.black && room.participants[room.seats.black]) room.participants[room.seats.black].seat = "black";
+        if (room.seatLabels) {
+          const tmpLbl = room.seatLabels.red || "";
+          room.seatLabels.red = room.seatLabels.black || "";
+          room.seatLabels.black = tmpLbl;
+        }
       } else if (act === "assign_seat") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้น");
         const target = room.participants[msg.targetMemberId];
