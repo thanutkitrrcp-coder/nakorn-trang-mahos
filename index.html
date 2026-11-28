@@ -1,0 +1,3401 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#061319">
+  <title>NAKORN TRANG MAHOS TRAINING ONLINE v5.3.1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #061319;
+      --bg-surface: #0d2027;
+      --bg-elevated: #142e37;
+      --bg-chip: #10252d;
+      --text-1: #f4f1e9;
+      --text-2: #c5d1d2;
+      --text-muted: #8ea3a6;
+      --line: rgba(164, 200, 208, 0.14);
+      --line-strong: rgba(217, 182, 95, 0.42);
+      --accent-coach: #d9b65f;
+      --accent-coach-soft: rgba(217, 182, 95, 0.14);
+      --accent-live: #2f9f72;
+      --accent-live-soft: rgba(47, 159, 114, 0.15);
+      --accent-alert: #d9535f;
+      --accent-alert-soft: rgba(217, 83, 95, 0.16);
+      --board-light: #d7c6a5;
+      --board-dark: #735943;
+      --board-frame: #3a2a21;
+      --piece-a-light: #d46b74;
+      --piece-a-base: #9b3138;
+      --piece-a-dark: #5e181e;
+      --piece-b-light: #ffffff;
+      --piece-b-base: #e7e1d4;
+      --piece-b-dark: #a69d8d;
+      --king-gold: #e5c46a;
+      --board-size: 520px;
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.22);
+      --shadow-md: 0 14px 32px rgba(0, 0, 0, 0.34);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.46);
+    }
+
+    body.daylight {
+      --bg-canvas: #f3efe6;
+      --bg-surface: #ffffff;
+      --bg-elevated: #ece6d9;
+      --bg-chip: #f7f4ec;
+      --text-1: #1c2426;
+      --text-2: #415154;
+      --text-muted: #6f7f82;
+      --line: rgba(28, 36, 38, 0.12);
+      --line-strong: rgba(184, 138, 46, 0.5);
+      --accent-coach: #b88a2e;
+      --accent-coach-soft: rgba(184, 138, 46, 0.14);
+      --accent-live: #1f7a54;
+      --accent-live-soft: rgba(31, 122, 84, 0.12);
+      --accent-alert: #be3340;
+      --accent-alert-soft: rgba(190, 51, 64, 0.12);
+      --board-light: #e7dac0;
+      --board-dark: #7b5d44;
+      --board-frame: #4c3728;
+      --shadow-sm: 0 4px 12px rgba(32, 24, 16, 0.08);
+      --shadow-md: 0 12px 28px rgba(32, 24, 16, 0.12);
+      --shadow-lg: 0 22px 48px rgba(32, 24, 16, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      min-height: 100%;
+      background: var(--bg-canvas);
+      color: var(--text-1);
+      font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-image: radial-gradient(circle at 14% -8%, rgba(217, 182, 95, 0.08), transparent 34%);
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    .hidden { display: none !important; }
+
+    /* Buttons & Inputs */
+    .btn {
+      border: 1px solid var(--line);
+      background: var(--bg-elevated);
+      color: var(--text-1);
+      border-radius: 10px;
+      padding: 9px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--line-strong); transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn-primary {
+      background: linear-gradient(135deg, #a12333, #7a1724);
+      border-color: rgba(255, 165, 175, 0.35);
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(155, 34, 49, 0.28);
+    }
+    .btn-coach {
+      background: linear-gradient(135deg, #d9b65f, #b58d35);
+      border-color: #eed48c;
+      color: #151209;
+      font-weight: 700;
+    }
+    .btn-live {
+      background: linear-gradient(135deg, #2f9f72, #217b57);
+      border-color: rgba(140, 240, 198, 0.35);
+      color: #fff;
+    }
+    .btn-danger {
+      background: var(--accent-alert-soft);
+      border-color: rgba(217, 83, 95, 0.45);
+      color: #ff8c95;
+    }
+    body.daylight .btn-danger { color: #b52432; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn-icon { width: 36px; height: 36px; padding: 0; }
+    .input, .select, .textarea {
+      width: 100%;
+      background: var(--bg-chip);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+      outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--accent-coach);
+      box-shadow: 0 0 0 3px var(--accent-coach-soft);
+    }
+
+    /* ================= ZERO-FRICTION HUB ================= */
+    .hub-screen {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+    }
+    .hub-shell {
+      width: min(980px, 100%);
+      display: grid;
+      gap: 18px;
+    }
+    .hub-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(145deg, var(--bg-elevated), var(--bg-surface));
+      border: 1px solid var(--line-strong);
+      color: var(--accent-coach);
+      font-size: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-text small {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--accent-coach);
+      font-weight: 700;
+    }
+    .brand-text h1 {
+      margin: 2px 0 0;
+      font-size: clamp(18px, 3vw, 24px);
+      line-height: 1.15;
+    }
+    .hub-header-actions { display: flex; gap: 8px; align-items: center; }
+
+    .hub-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 16px;
+    }
+    .hub-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: var(--shadow-md);
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+    .hub-hero {
+      background: linear-gradient(145deg, rgba(20, 46, 55, 0.96), rgba(11, 28, 35, 0.98));
+      border-color: var(--line-strong);
+    }
+    body.daylight .hub-hero {
+      background: linear-gradient(145deg, #ffffff, #f5efe2);
+    }
+    .hub-hero h2 { margin: 0; font-size: clamp(22px, 3.6vw, 30px); line-height: 1.2; }
+    .hub-hero p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+    .hub-cta-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+    .hub-cta-group .btn { padding: 12px 18px; font-size: 14px; }
+
+    .hub-subcards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .hub-tile {
+      background: var(--bg-surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 15px;
+      text-align: left;
+      display: grid;
+      gap: 6px;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .hub-tile:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+    .hub-tile .tile-ico {
+      width: 36px; height: 36px; border-radius: 10px;
+      display: grid; place-items: center;
+      background: var(--accent-coach-soft);
+      color: var(--accent-coach);
+      font-size: 17px;
+    }
+    .hub-tile b { font-size: 14px; }
+    .hub-tile small { color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+
+    .join-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .room-code-in {
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      font-weight: 800;
+      text-align: center;
+      font-size: 16px;
+    }
+    .resume-bar {
+      background: var(--accent-live-soft);
+      border: 1px solid rgba(47, 159, 114, 0.35);
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* ================= WORKSPACE SCREEN ================= */
+    .game-screen {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: 52px minmax(0, 1fr);
+      overflow: hidden;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 12px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--line);
+      z-index: 40;
+    }
+    .topbar-left, .topbar-center, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--line);
+      background: var(--bg-chip);
+      white-space: nowrap;
+    }
+    .status-pill.live { border-color: rgba(47, 159, 114, 0.45); color: #5ce0a8; background: var(--accent-live-soft); }
+    body.daylight .status-pill.live { color: #166a47; }
+    .status-pill.coach { border-color: var(--accent-coach); color: var(--accent-coach); background: var(--accent-coach-soft); }
+    .status-pill.offline { color: var(--text-muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Board Column */
+    .board-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .player-bar {
+      width: min(100%, var(--board-size));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 12px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--line);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .player-bar.active-turn {
+      border-color: var(--accent-coach);
+      box-shadow: 0 0 0 2px var(--accent-coach-soft), var(--shadow-sm);
+    }
+    .player-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 13px; color: #fff;
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .avatar.a { background: var(--piece-a-base); }
+    .avatar.b { background: #3b4244; }
+    .presence-dot {
+      position: absolute; right: -1px; bottom: -1px;
+      width: 10px; height: 10px; border-radius: 50%;
+      border: 2px solid var(--bg-surface);
+      background: #6c7d80;
+    }
+    .presence-dot.online { background: #35d18f; }
+    .player-meta { min-width: 0; }
+    .player-name {
+      font-size: 13px; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .turn-tag {
+      font-size: 10px; padding: 2px 7px; border-radius: 999px;
+      background: var(--accent-coach-soft); color: var(--accent-coach); font-weight: 700;
+    }
+    .ready-pill {
+      font-size: 10px; padding: 1px 6px; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--text-muted);
+    }
+    .ready-pill.ok { border-color: var(--accent-live); color: #5ce0a8; }
+    .player-sub { font-size: 11px; color: var(--text-muted); }
+    .player-right { display: flex; align-items: center; gap: 10px; }
+    .piece-badge {
+      font-size: 11px; font-weight: 700; color: var(--text-2);
+      background: var(--bg-chip); padding: 4px 8px; border-radius: 8px;
+      border: 1px solid var(--line);
+    }
+    .clock-box {
+      font-variant-numeric: tabular-nums;
+      font-size: 17px; font-weight: 800;
+      min-width: 56px; text-align: right;
+      color: var(--text-2);
+    }
+    .clock-box.active { color: var(--accent-coach); }
+    .clock-box.low { color: var(--accent-alert); animation: pulse 0.9s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+    /* Rule / Decision / Result Banners */
+    .stage-banner {
+      width: min(100%, var(--board-size));
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .rule-banner {
+      background: var(--accent-coach-soft);
+      border: 1px solid var(--line-strong);
+      color: var(--accent-coach);
+      justify-content: center;
+    }
+    .decision-banner {
+      background: rgba(217, 182, 95, 0.16);
+      border: 1px solid var(--accent-coach);
+      color: var(--text-1);
+    }
+    .result-banner {
+      background: var(--accent-live-soft);
+      border: 1px solid var(--accent-live);
+      color: var(--text-1);
+    }
+    .match-wait-banner {
+      background: var(--bg-surface);
+      border: 1px solid var(--line-strong);
+    }
+
+    /* Tactile Board */
+    .board-frame {
+      position: relative;
+      width: var(--board-size);
+      height: var(--board-size);
+      padding: 8px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #4b372c, var(--board-frame));
+      box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      transition: box-shadow 0.22s ease, outline 0.22s ease;
+    }
+    body.coach-mode .board-frame {
+      box-shadow: 0 0 0 3px var(--accent-coach), 0 0 28px rgba(217, 182, 95, 0.34), var(--shadow-lg);
+    }
+    .board-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--board-light);
+    }
+    .board-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      user-select: none;
+      touch-action: none;
+    }
+    .sq {
+      position: relative;
+      display: grid;
+      place-items: center;
+    }
+    .sq.light { background: var(--board-light); }
+    .sq.dark {
+      background: var(--board-dark);
+      background-image: repeating-linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.03) 0px,
+        rgba(255, 255, 255, 0.03) 3px,
+        rgba(0, 0, 0, 0.03) 3px,
+        rgba(0, 0, 0, 0.03) 7px
+      );
+    }
+    body.match-focus .sq.dark { background-image: none; }
+    .sq.last-from::after, .sq.last-to::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(232, 198, 102, 0.28);
+      pointer-events: none;
+    }
+    .sq.selected::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 0 3px var(--accent-coach);
+      background: rgba(217, 182, 95, 0.2);
+      pointer-events: none;
+    }
+    .sq-num {
+      position: absolute;
+      top: 2px; right: 3px;
+      font-size: clamp(9px, calc(var(--board-size) / 56), 12px);
+      font-weight: 700;
+      color: rgba(255, 248, 232, 0.62);
+      pointer-events: none;
+      line-height: 1;
+    }
+    .hint-dot {
+      width: 24%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: rgba(229, 196, 106, 0.85);
+      box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.16);
+      z-index: 4;
+      pointer-events: none;
+    }
+    .hint-ring {
+      width: 56%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 4px solid rgba(235, 198, 96, 0.92);
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    /* Piece Layer (GPU transform positioning for smooth glide!) */
+    .piece-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .piece-wrap {
+      position: absolute;
+      width: 12.5%;
+      height: 12.5%;
+      display: grid;
+      place-items: center;
+      will-change: transform;
+      transition: transform 195ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+    }
+    body.match-focus .piece-wrap { transition: none; }
+    .piece-wrap.dragging { transition: none !important; z-index: 30; }
+    .piece-wrap.captured-out { opacity: 0; transform: scale(0.45); }
+
+    .piece {
+      width: 78%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      position: relative;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      box-shadow:
+        2px 5px 10px rgba(0, 0, 0, 0.42),
+        inset 2px 3px 5px rgba(255, 255, 255, 0.28),
+        inset -2px -4px 7px rgba(0, 0, 0, 0.32);
+    }
+    .piece.red {
+      background: radial-gradient(circle at 32% 28%, var(--piece-a-light), var(--piece-a-base) 52%, var(--piece-a-dark));
+      border: 2px solid var(--piece-a-dark);
+    }
+    .piece.black {
+      background: radial-gradient(circle at 32% 28%, var(--piece-b-light), var(--piece-b-base) 52%, var(--piece-b-dark));
+      border: 2px solid var(--piece-b-dark);
+    }
+    .piece::before {
+      content: "";
+      position: absolute;
+      inset: 14%;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+    }
+    .piece.lifted {
+      transform: scale(1.13);
+      box-shadow: 5px 14px 24px rgba(0, 0, 0, 0.5), inset 2px 3px 6px rgba(255, 255, 255, 0.35);
+    }
+    .piece.forced {
+      box-shadow: 0 0 0 3px var(--accent-coach), 2px 6px 12px rgba(0, 0, 0, 0.45);
+    }
+    .king-ring {
+      width: 60%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2.5px solid var(--king-gold);
+      display: grid;
+      place-items: center;
+      color: var(--king-gold);
+      font-weight: 900;
+      font-size: clamp(13px, calc(var(--board-size) / 29), 24px);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 0 10px rgba(229, 196, 106, 0.35);
+    }
+
+    /* Annotation SVG Layer */
+    .anno-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 20;
+      pointer-events: none;
+    }
+    body.coach-drawing .anno-svg { pointer-events: auto; cursor: crosshair; }
+    .remote-laser {
+      fill: #ff4a55;
+      filter: drop-shadow(0 0 8px #ff4a55);
+      pointer-events: none;
+    }
+
+    /* Floating Capsule Coach Toolbar */
+    .coach-capsule {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: rgba(13, 32, 39, 0.96);
+      border: 1px solid var(--accent-coach);
+      box-shadow: var(--shadow-md);
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    body.daylight .coach-capsule { background: rgba(255, 255, 255, 0.96); }
+    .cap-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-2);
+      border-radius: 999px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .cap-btn.active { background: var(--accent-coach); color: #141108; }
+    .cap-sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; flex: 0 0 auto; }
+    .cap-color {
+      width: 20px; height: 20px; border-radius: 50%;
+      border: 2px solid transparent; padding: 0; flex: 0 0 auto;
+    }
+    .cap-color.active { border-color: #fff; transform: scale(1.12); }
+
+    /* Inline Text Box on Board */
+    .inline-text-box {
+      position: absolute;
+      z-index: 35;
+      transform: translate(-50%, -50%);
+      display: flex;
+      gap: 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--accent-coach);
+      border-radius: 10px;
+      padding: 4px;
+      box-shadow: var(--shadow-md);
+    }
+    .inline-text-box input {
+      width: 140px; padding: 5px 8px; font-size: 12px;
+      background: var(--bg-chip); border: 1px solid var(--line); border-radius: 6px; outline: none;
+    }
+
+    /* Setup Palette */
+    .setup-bar {
+      width: min(100%, var(--board-size));
+      background: var(--bg-surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .setup-tools { display: flex; flex-wrap: wrap; gap: 5px; }
+    .setup-tool {
+      padding: 6px 9px; font-size: 12px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--bg-chip);
+    }
+    .setup-tool.active { border-color: var(--accent-coach); background: var(--accent-coach-soft); color: var(--accent-coach); }
+
+    /* Right Panel (Desktop) */
+    .side-panel {
+      background: var(--bg-surface);
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .side-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .side-head h3 { margin: 0; font-size: 14px; }
+    .line-tabs {
+      display: flex;
+      gap: 5px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      overflow-x: auto;
+    }
+    .line-tab {
+      border: 1px solid var(--line);
+      background: var(--bg-chip);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .line-tab.active {
+      border-color: var(--accent-coach);
+      background: var(--accent-coach-soft);
+      color: var(--accent-coach);
+    }
+    .moves-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .move-row {
+      display: grid;
+      grid-template-columns: 32px 1fr 1fr;
+      gap: 5px;
+      align-items: center;
+    }
+    .move-no { font-size: 11px; color: var(--text-muted); text-align: center; font-weight: 700; }
+    .move-btn {
+      border: 1px solid var(--line);
+      background: var(--bg-chip);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .move-btn.active { border-color: var(--accent-coach); background: var(--accent-coach-soft); color: var(--accent-coach); }
+    .move-comment-note {
+      font-size: 11px; color: var(--text-2);
+      background: var(--bg-chip);
+      border-left: 2px solid var(--accent-coach);
+      padding: 4px 8px; border-radius: 0 6px 6px 0;
+      margin: 2px 0 4px 32px;
+    }
+    .move-branch-chip {
+      margin: 2px 0 4px 32px;
+      padding: 4px 9px;
+      font-size: 11px;
+      border-radius: 7px;
+      border: 1px dashed var(--line-strong);
+      background: transparent;
+      color: var(--accent-coach);
+      text-align: left;
+    }
+
+    .replay-controls {
+      padding: 8px 10px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 6px;
+    }
+    .replay-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .meta-editor {
+      padding: 8px 10px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 6px;
+    }
+    .badge-row { display: flex; gap: 5px; }
+    .badge-opt {
+      flex: 1; padding: 4px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--line); background: var(--bg-chip); border-radius: 7px;
+    }
+    .badge-opt.active { border-color: var(--accent-coach); color: var(--accent-coach); background: var(--accent-coach-soft); }
+
+    .side-footer {
+      padding: 10px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 8px;
+    }
+    .game-decision-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .game-decision-grid .btn { padding: 7px 6px; font-size: 11px; }
+    .side-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    /* Mobile Bottom Dock */
+    .mobile-dock-wrap {
+      display: none;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--line);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      gap: 6px;
+      z-index: 45;
+    }
+    .mobile-main-dock {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .dock-btn {
+      border: 1px solid var(--line);
+      background: var(--bg-elevated);
+      border-radius: 10px;
+      padding: 7px 4px;
+      display: grid;
+      place-items: center;
+      gap: 2px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .dock-btn span { font-size: 15px; }
+    .dock-btn.coach-cta { background: linear-gradient(135deg, #d9b65f, #b58d35); color: #161209; border-color: #f0d78e; }
+
+    /* Modals & Toasts */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(2, 10, 14, 0.72);
+      backdrop-filter: blur(3px);
+      display: grid; place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: min(520px, 100%);
+      max-height: 86dvh;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: var(--shadow-lg);
+      display: grid;
+      gap: 12px;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .tab-strip { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .member-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px; background: var(--bg-chip); border: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .toast-root {
+      position: fixed; right: 14px; top: 62px; z-index: 150;
+      display: grid; gap: 6px; max-width: 320px; pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-elevated);
+      border: 1px solid var(--line-strong);
+      color: var(--text-1);
+      padding: 9px 13px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+    }
+    .toast.err { border-color: var(--accent-alert); }
+    .toast.ok { border-color: var(--accent-live); }
+
+    @media (max-width: 960px) {
+      .hub-grid, .hub-subcards { grid-template-columns: 1fr; }
+      .game-screen { grid-template-rows: 48px minmax(0, 1fr) auto; }
+      .workspace { grid-template-columns: 1fr; }
+      .side-panel {
+        display: none;
+        position: fixed; inset: 48px 0 0 0; z-index: 60;
+        border-left: 0;
+      }
+      body.mobile-history-open .side-panel { display: flex; }
+      .mobile-dock-wrap { display: grid; }
+      .hide-mobile { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= SCREEN 1: ZERO-FRICTION HUB ================= -->
+  <section id="hubScreen" class="hub-screen">
+    <div class="hub-shell">
+      <header class="hub-header">
+        <div class="brand-row">
+          <div class="brand-badge">♛</div>
+          <div class="brand-text">
+            <small>NAKORN TRANG MAHOS</small>
+            <h1>TRAINING ONLINE <span style="color:var(--accent-coach);font-size:0.72em;">v5.3.1</span></h1>
+          </div>
+        </div>
+        <div class="hub-header-actions">
+          <button id="hubThemeBtn" class="btn btn-sm">☀ Daylight</button>
+          <button id="hubSoundBtn" class="btn btn-sm">🔊 เสียงเปิด</button>
+        </div>
+      </header>
+
+      <div id="hubResumeBar" class="resume-bar hidden">
+        <div>
+          <b>กลับเข้าห้องเดิม</b>
+          <span id="hubResumeText" style="font-size:12px;color:var(--text-2);margin-left:6px;"></span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="hubResumeBtn" class="btn btn-live btn-sm">กลับเข้าห้อง</button>
+          <button id="hubForgetBtn" class="btn btn-sm">ล้าง</button>
+        </div>
+      </div>
+
+      <div class="hub-grid">
+        <div class="hub-card hub-hero">
+          <span style="font-size:11px;letter-spacing:.12em;color:var(--accent-coach);font-weight:700;">REAL-TIME THAI CHECKERS CLASSROOM</span>
+          <h2>ฝึก • สอนสด • วิเคราะห์<br>ไร้ดีเลย์บนกระดานเดียว</h2>
+          <p>เข้ากระดานฝึกซ้อมได้ทันที หรือสร้างห้องออนไลน์ส่งลิงก์ให้นักกีฬาและผู้ชมเข้ามาดูสดๆ พร้อมโหมดสอนกรอบทอง วาดลูกศร/เลเซอร์ 60fps และบันทึกเกมแบบ TXT v2.0</p>
+          <div class="hub-cta-group">
+            <button id="hubStartPracticeBtn" class="btn btn-primary">▶ ฝึกซ้อม / สอนสด (เข้ากระดานทันที)</button>
+            <button id="hubCreateOnlineBtn" class="btn btn-coach">🌐 สร้างห้องสอนออนไลน์</button>
+          </div>
+        </div>
+
+        <div class="hub-card">
+          <b style="font-size:15px;">🔗 เข้าร่วมห้องด้วยรหัส 6 หลัก</b>
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">กรอกชื่อและรหัสห้องที่ได้รับจากโค้ชหรือเพื่อน เพื่อเข้าเป็นผู้เล่นหรือผู้ชม</p>
+          <input id="hubNameInput" class="input" maxlength="40" placeholder="ชื่อของคุณ (เช่น ครู / นักกีฬา A)" value="ผู้เล่น">
+          <div class="join-row">
+            <input id="hubCodeInput" class="input room-code-in" maxlength="8" placeholder="เช่น TR7K9M">
+            <button id="hubJoinBtn" class="btn btn-live">เข้าห้อง</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);">
+            <input id="hubJoinObserver" type="checkbox"> เข้าร่วมในฐานะผู้ชม (Observer)
+          </label>
+        </div>
+      </div>
+
+      <div class="hub-subcards">
+        <button id="hubMatchBtn" class="hub-tile">
+          <span class="tile-ico">⚔</span>
+          <b>จำลองการแข่งขัน (จับเวลา)</b>
+          <small>สร้างห้องแข่งจริงพร้อมนาฬิกาฝั่งเซิร์ฟเวอร์ (รายตา / เวลารวม+บวกเวลา) และระบบกดพร้อม</small>
+        </button>
+        <button id="hubSetupBtn" class="hub-tile">
+          <span class="tile-ico">⚙</span>
+          <b>ตั้งกระดาน / โจทย์ฝึก</b>
+          <small>เข้าโหมด Smart Setup แตะวนและลากย้ายหมากเพื่อสร้างโจทย์ปลายกระดานทันที</small>
+        </button>
+        <button id="hubImportBtn" class="hub-tile">
+          <span class="tile-ico">📂</span>
+          <b>นำเข้าบันทึกเกม (TXT v2.0 / v1.0)</b>
+          <small>วางข้อความเกมจาก LINE หรืออัปโหลดไฟล์ .txt เพื่อเปิดวิเคราะห์บนกระดาน</small>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SCREEN 2: WORKSPACE ================= -->
+  <section id="gameScreen" class="game-screen hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="backHubBtn" class="btn btn-sm" title="กลับหน้าแรก">← ออก</button>
+        <span id="roomPill" class="status-pill offline"><i class="dot"></i><span id="roomPillText">ออฟไลน์</span></span>
+        <span id="statePill" class="status-pill live"><i class="dot"></i><span id="statePillText">โหมดเล่นจริง</span></span>
+      </div>
+      <div class="topbar-center hide-mobile">
+        <select id="paletteSelect" class="select" style="width:auto;padding:5px 10px;font-size:12px;">
+          <option value="pearl">ขาวมุก (แดง/ขาวมุก)</option>
+          <option value="classic">คลาสสิก (แดง/กราไฟต์)</option>
+          <option value="blue">คราม (น้ำเงิน/ครีม)</option>
+          <option value="green">มรกต (เขียว/ครีม)</option>
+        </select>
+        <button id="goOnlineBtn" class="btn btn-live btn-sm">🌐 เปิดเป็นห้องออนไลน์</button>
+        <button id="inviteBtn" class="btn btn-sm hidden">⌁ เชิญ / QR</button>
+        <button id="membersBtn" class="btn btn-sm hidden">👥 <span id="memberCountTop">1</span></button>
+        <button id="meetBtn" class="btn btn-sm hidden">◉ Meet</button>
+      </div>
+      <div class="topbar-right">
+        <button id="setupTopBtn" class="btn btn-sm hide-mobile">⚙ ตั้งกระดาน</button>
+        <button id="txtTopBtn" class="btn btn-sm">▣ บันทึก / TXT</button>
+        <button id="soundTopBtn" class="btn btn-sm btn-icon" title="เปิด/ปิดเสียง">🔊</button>
+        <button id="themeTopBtn" class="btn btn-sm hide-mobile">☀</button>
+        <button id="moreTopBtn" class="btn btn-sm btn-icon" title="ตั้งค่าและเครื่องมือเพิ่มเติม">⋮</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Board Center Stage -->
+      <section id="boardStage" class="board-stage">
+        <!-- Top Player Bar -->
+        <div id="topPlayerBar" class="player-bar">
+          <div class="player-left">
+            <div id="topAvatar" class="avatar b">B<i id="topPresence" class="presence-dot online"></i></div>
+            <div class="player-meta">
+              <div class="player-name"><span id="topName">ผู้เล่น B</span><span id="topTurnTag" class="turn-tag hidden">● ตาเดิน</span><span id="topReadyTag" class="ready-pill hidden">รอพร้อม</span></div>
+              <div id="topSub" class="player-sub">ฝ่าย B • เดินหลัง</div>
+            </div>
+          </div>
+          <div class="player-right">
+            <span id="topCount" class="piece-badge">8 ตัว</span>
+            <div id="topClock" class="clock-box">∞</div>
+          </div>
+        </div>
+
+        <!-- Contextual Banners -->
+        <div id="matchWaitBanner" class="stage-banner match-wait-banner hidden">
+          <span id="matchWaitText">โหมดแข่งขัน: รอผู้เล่นกดพร้อม</span>
+          <div style="display:flex;gap:6px;">
+            <button id="readyMatchBtn" class="btn btn-sm">○ กดพร้อม</button>
+            <button id="startMatchBtn" class="btn btn-live btn-sm hidden">▶ เริ่มแข่งขัน</button>
+          </div>
+        </div>
+
+        <div id="ruleBanner" class="stage-banner rule-banner hidden"></div>
+
+        <div id="decisionBanner" class="stage-banner decision-banner hidden">
+          <span id="decisionText"></span>
+          <div style="display:flex;gap:6px;">
+            <button id="acceptDrawBtn" class="btn btn-live btn-sm hidden">ยอมรับเสมอ</button>
+            <button id="declineDrawBtn" class="btn btn-danger btn-sm hidden">ปฏิเสธ</button>
+            <button id="withdrawDrawBtn" class="btn btn-sm hidden">ถอนคำขอ</button>
+          </div>
+        </div>
+
+        <div id="resultBanner" class="stage-banner result-banner hidden">
+          <span id="resultBannerText"></span>
+          <div style="display:flex;gap:6px;">
+            <button id="bannerResetBtn" class="btn btn-sm">⟳ เริ่มใหม่</button>
+            <button id="bannerTxtBtn" class="btn btn-coach btn-sm">▣ บันทึก TXT</button>
+          </div>
+        </div>
+
+        <!-- Tactile 8x8 Board -->
+        <div class="board-frame">
+          <div id="boardInner" class="board-inner">
+            <div id="boardGrid" class="board-grid"></div>
+            <div id="pieceLayer" class="piece-layer"></div>
+            <svg id="annoSvg" class="anno-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+              <defs>
+                <marker id="ah-gold" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#e5c46a"/></marker>
+                <marker id="ah-red" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#ff5e6c"/></marker>
+                <marker id="ah-green" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#46d493"/></marker>
+              </defs>
+              <g id="annoContent"></g>
+              <g id="annoDraft"></g>
+              <circle id="remoteLaser" class="remote-laser hidden" cx="0" cy="0" r="15"></circle>
+            </svg>
+            <div id="inlineTextBox" class="inline-text-box hidden">
+              <input id="inlineTextInput" maxlength="80" placeholder="พิมพ์คำอธิบาย...">
+              <button id="inlineTextOk" class="btn btn-coach btn-sm">วาง</button>
+              <button id="inlineTextCancel" class="btn btn-sm">×</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Player Bar -->
+        <div id="botPlayerBar" class="player-bar active-turn">
+          <div class="player-left">
+            <div id="botAvatar" class="avatar a">A<i id="botPresence" class="presence-dot online"></i></div>
+            <div class="player-meta">
+              <div class="player-name"><span id="botName">ผู้เล่น A</span><span id="botTurnTag" class="turn-tag">● ตาเดิน</span><span id="botReadyTag" class="ready-pill hidden">รอพร้อม</span></div>
+              <div id="botSub" class="player-sub">ฝ่าย A • เดินก่อน</div>
+            </div>
+          </div>
+          <div class="player-right">
+            <span id="botCount" class="piece-badge">8 ตัว</span>
+            <div id="botClock" class="clock-box active">∞</div>
+          </div>
+        </div>
+
+        <!-- Floating Coach Capsule Toolbar -->
+        <div id="coachCapsule" class="coach-capsule hidden">
+          <button class="cap-btn active" data-ctool="move">✋ เดินแยก</button>
+          <button class="cap-btn" data-ctool="pen">✎ ปากกา</button>
+          <button class="cap-btn" data-ctool="arrow">➜ ลูกศร</button>
+          <button class="cap-btn" data-ctool="circle">○ วงกลม</button>
+          <button class="cap-btn" data-ctool="highlight">▣ เน้นช่อง</button>
+          <button class="cap-btn" data-ctool="text">T ข้อความ</button>
+          <button class="cap-btn" data-ctool="laser">● เลเซอร์</button>
+          <button class="cap-btn" data-ctool="eraser">⌫ ลบ</button>
+          <span class="cap-sep"></span>
+          <button class="cap-color active" data-ccolor="gold" style="background:#e5c46a;"></button>
+          <button class="cap-color" data-ccolor="red" style="background:#ff5e6c;"></button>
+          <button class="cap-color" data-ccolor="green" style="background:#46d493;"></button>
+          <span class="cap-sep"></span>
+          <button id="annoUndoBtn" class="cap-btn" title="ย้อนเส้นวาด">↶</button>
+          <button id="annoClearBtn" class="cap-btn" style="color:#ff8690;">ล้าง</button>
+        </div>
+
+        <!-- Smart Setup Palette -->
+        <div id="setupBar" class="setup-bar hidden">
+          <div class="setup-tools">
+            <button class="setup-tool active" data-stool="cycle">✨ แตะวน/ลาก</button>
+            <button class="setup-tool" data-stool="1">เบี้ย A</button>
+            <button class="setup-tool" data-stool="2">ฮอส A</button>
+            <button class="setup-tool" data-stool="3">เบี้ย B</button>
+            <button class="setup-tool" data-stool="4">ฮอส B</button>
+            <button class="setup-tool" data-stool="0">⌫ ลบ</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="setupTurnSelect" class="select" style="width:auto;padding:5px 8px;font-size:12px;">
+              <option value="red">ฝ่าย A เดินก่อน</option>
+              <option value="black">ฝ่าย B เดินก่อน</option>
+            </select>
+            <button id="setupClearBtn" class="btn btn-sm">ล้างกระดาน</button>
+            <button id="setupDoneBtn" class="btn btn-live btn-sm">✓ ใช้ตำแหน่งนี้</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Workspace Panel -->
+      <aside id="sidePanel" class="side-panel">
+        <div class="side-head">
+          <h3>บันทึกการเดินและแนวแยก</h3>
+          <div style="display:flex;gap:6px;">
+            <button id="closeMobileHistoryBtn" class="btn btn-sm hidden">← กลับกระดาน</button>
+          </div>
+        </div>
+
+        <div id="lineTabs" class="line-tabs"></div>
+        <div id="movesList" class="moves-list"></div>
+
+        <div class="replay-controls">
+          <div class="replay-btns">
+            <button id="navStartBtn" class="btn btn-sm">|◀</button>
+            <button id="navPrevBtn" class="btn btn-sm">‹</button>
+            <button id="navPlayBtn" class="btn btn-sm">▶</button>
+            <button id="navNextBtn" class="btn btn-sm">›</button>
+            <button id="navEndBtn" class="btn btn-sm">▶|</button>
+          </div>
+          <input id="historySlider" type="range" min="0" max="0" value="0" style="width:100%;">
+        </div>
+
+        <div id="moveMetaEditor" class="meta-editor">
+          <div class="badge-row">
+            <button class="badge-opt" data-badge="★">★ จุดสำคัญ</button>
+            <button class="badge-opt" data-badge="!">! ตาดี</button>
+            <button class="badge-opt" data-badge="?">? ตาพลาด</button>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <input id="moveCommentInput" class="input" style="padding:6px 9px;font-size:12px;" placeholder="หมายเหตุตาเดินปัจจุบัน...">
+            <button id="saveMoveCommentBtn" class="btn btn-sm">บันทึก</button>
+          </div>
+        </div>
+
+        <div class="side-footer">
+          <button id="coachToggleBtn" class="btn btn-coach">✎ หยุดเพื่ออธิบาย (โหมดสอน)</button>
+          <div class="side-quick-grid">
+            <button id="undoBtn" class="btn btn-sm">↶ ย้อนตา</button>
+            <button id="flipBtn" class="btn btn-sm">↕ กลับกระดาน</button>
+          </div>
+          <div class="game-decision-grid">
+            <button id="deskNewGameBtn" class="btn btn-sm">⟳ เริ่มเกมใหม่</button>
+            <button id="deskDrawBtn" class="btn btn-sm">½ ขอเสมอ</button>
+            <button id="deskResignBtn" class="btn btn-danger btn-sm">⚑ ยอมแพ้</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Mobile Bottom Dock (3 Game Action Buttons + 4 Main Buttons) -->
+    <div id="mobileDockWrap" class="mobile-dock-wrap">
+      <div class="game-decision-grid">
+        <button id="mobNewGameBtn" class="btn btn-sm">⟳ เริ่มเกมใหม่</button>
+        <button id="mobDrawBtn" class="btn btn-sm">½ ขอเสมอ</button>
+        <button id="mobResignBtn" class="btn btn-danger btn-sm">⚑ ยอมแพ้</button>
+      </div>
+      <nav class="mobile-main-dock">
+        <button id="mobUndoBtn" class="dock-btn"><span>↶</span>ย้อนตา</button>
+        <button id="mobFlipBtn" class="dock-btn"><span>↕</span>กลับกระดาน</button>
+        <button id="mobHistoryBtn" class="dock-btn"><span>☷</span>บันทึกเดิน</button>
+        <button id="mobCoachBtn" class="dock-btn coach-cta"><span>✎</span>โหมดสอน</button>
+      </nav>
+    </div>
+  </section>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root"></div>
+
+  <script type="module">
+    import * as Core from '/mahos-core.js';
+
+    const { P } = Core;
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => [...document.querySelectorAll(s)];
+    const RESUME_KEY = 'ntmto_v53_resume';
+
+    const PALETTES = {
+      pearl:   { aL:'#d46b74', aB:'#9b3138', aD:'#5e181e', bL:'#ffffff', bB:'#e7e1d4', bD:'#a69d8d' },
+      classic: { aL:'#d46b74', aB:'#9b3138', aD:'#5e181e', bL:'#6c7476', bB:'#303536', bD:'#141819' },
+      blue:    { aL:'#5f92ca', aB:'#2d5b8e', aD:'#1a385a', bL:'#f5ecd7', bB:'#dfd0b2', bD:'#a89673' },
+      green:   { aL:'#5ea181', aB:'#2f6d51', aD:'#1a4230', bL:'#f5ecd7', bB:'#dfd0b2', bD:'#a89673' }
+    };
+
+    // ================= TACTILE WOOD FOLEY AUDIO =================
+    let audioCtx = null;
+    function playWoodSound(kind = 'move') {
+      if (!app.soundOn) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const jitter = 0.97 + Math.random() * 0.06; // ±3% organic pitch variation
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+
+        if (kind === 'move') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(195 * jitter, now);
+          osc.frequency.exponentialRampToValueAtTime(75 * jitter, now + 0.055);
+          filter.frequency.value = 520 * jitter;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.22, now + 0.005);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+          osc.connect(filter).connect(gain).connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.075);
+        } else if (kind === 'capture') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(280 * jitter, now);
+          osc.frequency.exponentialRampToValueAtTime(90 * jitter, now + 0.08);
+          filter.frequency.value = 780 * jitter;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.26, now + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.connect(filter).connect(gain).connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.1);
+        } else if (kind === 'king') {
+          [440, 660].forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(freq * jitter, now + idx * 0.06);
+            g.gain.setValueAtTime(0.001, now + idx * 0.06);
+            g.gain.linearRampToValueAtTime(0.14, now + idx * 0.06 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.28);
+            o.connect(g).connect(audioCtx.destination);
+            o.start(now + idx * 0.06); o.stop(now + idx * 0.06 + 0.3);
+          });
+        } else if (kind === 'tick') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(740, now);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.06);
+        }
+      } catch (_) {}
+    }
+
+    // ================= APPLICATION STATE =================
+    const app = {
+      screen: 'hub',
+      theme: localStorage.getItem('ntmto_theme') || 'dark',
+      palette: localStorage.getItem('ntmto_palette') || 'pearl',
+      soundOn: localStorage.getItem('ntmto_sound') !== 'off',
+      moveHints: false,
+      matchFocus: false,
+      flipped: false,
+      manualFlip: false,
+
+      // Game State (shared between offline & online)
+      mode: 'practice', // practice | match
+      title: 'การฝึกซ้อมหมากฮอสไทย',
+      goal: 'ฝึกอิสระ',
+      notes: '',
+      playerA: 'ผู้เล่น A',
+      playerB: 'ผู้เล่น B',
+      board: Core.initialBoard(),
+      turn: 'red',
+      lines: { main: Core.newLine('main', 'แนวหลัก', Core.initialBoard(), 'red') },
+      activeLineId: 'main',
+      pointer: -1,
+      lastMove: null,
+      status: 'playing',
+      result: '',
+      annotationSets: {},
+      annoUndo: {},
+
+      // 2-State UI: Live vs Coach/Explore
+      coachMode: { active: false, lineId: 'main', pointer: -1 },
+      coachTool: 'move',
+      coachColor: 'gold',
+      drawing: null,
+      inlineTextPos: null,
+      setupMode: false,
+      setupTool: 'cycle',
+      replayTimer: null,
+
+      // Interaction
+      selected: null,
+      legalTargets: [],
+      pendingCapture: null,
+      drag: null,
+      suppressClickUntil: 0,
+
+      // Room / Online WebSocket State
+      room: {
+        online: false,
+        code: '',
+        token: '',
+        memberId: '',
+        ws: null,
+        reconnectTimer: null,
+        pingTimer: null,
+        serverOffsetMs: 0,
+        version: 0,
+        me: null,
+        seats: { red: null, black: null },
+        participants: [],
+        meetUrl: '',
+        joinPolicy: 'choose',
+        sessionStarted: true,
+        decision: { offer: null },
+        clock: { type: 'none', baseSec: 0, incSec: 0, redMs: 0, blackMs: 0, runningSince: 0, paused: true }
+      }
+    };
+
+    const sqNodes = Array(64).fill(null);
+    const pieceNodes = new Map(); // idx -> element
+    let lastLaserSent = 0;
+    let lastStrokeSent = 0;
+    let lastTickSec = -1;
+
+    // ================= BUILT-IN QR CODE GENERATOR (ISO/IEC 18004, ECC-M, V1-10) =================
+    const QR_EXP = new Uint8Array(512);
+    const QR_LOG = new Uint8Array(256);
+    (() => {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        QR_EXP[i] = x;
+        QR_LOG[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) QR_EXP[i] = QR_EXP[i - 255];
+    })();
+
+    const QR_VER_M = [
+      [1, 10, [[1, 16]], []],
+      [2, 16, [[1, 28]], [6, 18]],
+      [3, 26, [[1, 44]], [6, 22]],
+      [4, 18, [[2, 32]], [6, 26]],
+      [5, 24, [[2, 43]], [6, 30]],
+      [6, 16, [[4, 27]], [6, 34]],
+      [7, 18, [[4, 31]], [6, 22, 38]],
+      [8, 22, [[2, 38], [2, 39]], [6, 24, 42]],
+      [9, 22, [[3, 36], [2, 37]], [6, 26, 46]],
+      [10, 26, [[4, 43], [1, 44]], [6, 28, 50]]
+    ];
+
+    function qrGfMul(a, b) { return (a === 0 || b === 0) ? 0 : QR_EXP[QR_LOG[a] + QR_LOG[b]]; }
+
+    function qrRsEncode(data, ecLen) {
+      let poly = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const nxt = new Array(poly.length + 1).fill(0);
+        const f = QR_EXP[i];
+        for (let j = 0; j < poly.length; j++) {
+          nxt[j] ^= poly[j];
+          nxt[j + 1] ^= qrGfMul(poly[j], f);
+        }
+        poly = nxt;
+      }
+      const rem = data.concat(new Array(ecLen).fill(0));
+      for (let i = 0; i < data.length; i++) {
+        const coef = rem[i];
+        if (coef !== 0) {
+          for (let j = 1; j < poly.length; j++) rem[i + j] ^= qrGfMul(poly[j], coef);
+        }
+      }
+      return rem.slice(data.length);
+    }
+
+    function encodeQrMatrix(text) {
+      const raw = new TextEncoder().encode(String(text || ''));
+      let spec = null;
+      for (const s of QR_VER_M) {
+        const totalData = s[2].reduce((a, [c, d]) => a + c * d, 0);
+        const cciBits = s[0] <= 9 ? 8 : 16;
+        if (4 + cciBits + raw.length * 8 <= totalData * 8) { spec = s; break; }
+      }
+      if (!spec) throw new Error('QR payload too long');
+      const [v, ecLen, blocks, align] = spec;
+      const totalData = blocks.reduce((a, [c, d]) => a + c * d, 0);
+      const cciBits = v <= 9 ? 8 : 16;
+
+      const bits = [];
+      const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+      push(0b0100, 4);
+      push(raw.length, cciBits);
+      for (const b of raw) push(b, 8);
+      push(0, Math.min(4, totalData * 8 - bits.length));
+      while (bits.length % 8 !== 0) bits.push(0);
+
+      const dataCw = [];
+      for (let i = 0; i < bits.length; i += 8) {
+        let val = 0;
+        for (let j = 0; j < 8; j++) val = (val << 1) | bits[i + j];
+        dataCw.push(val);
+      }
+      const pads = [0xEC, 0x11];
+      let pi = 0;
+      while (dataCw.length < totalData) dataCw.push(pads[pi++ & 1]);
+
+      const dataBlocks = [], ecBlocks = [];
+      let offset = 0;
+      for (const [cnt, dlen] of blocks) {
+        for (let k = 0; k < cnt; k++) {
+          const blk = dataCw.slice(offset, offset + dlen);
+          offset += dlen;
+          dataBlocks.push(blk);
+          ecBlocks.push(qrRsEncode(blk, ecLen));
+        }
+      }
+
+      const codewords = [];
+      const maxD = Math.max(...dataBlocks.map(b => b.length));
+      for (let i = 0; i < maxD; i++) {
+        for (const blk of dataBlocks) if (i < blk.length) codewords.push(blk[i]);
+      }
+      for (let i = 0; i < ecLen; i++) {
+        for (const blk of ecBlocks) codewords.push(blk[i]);
+      }
+
+      const size = 17 + 4 * v;
+      const mat = Array.from({ length: size }, () => new Uint8Array(size));
+      const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+      const setFunc = (r, c, val) => {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          mat[r][c] = val ? 1 : 0;
+          isFunc[r][c] = 1;
+        }
+      };
+
+      const drawFinder = (r0, c0) => {
+        for (let dr = -1; dr <= 7; dr++) {
+          for (let dc = -1; dc <= 7; dc++) {
+            const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+            const inCenter = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+            setFunc(r0 + dr, c0 + dc, inOuter && (onBorder || inCenter));
+          }
+        }
+      };
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      for (let i = 8; i < size - 8; i++) {
+        setFunc(6, i, i % 2 === 0);
+        setFunc(i, 6, i % 2 === 0);
+      }
+
+      for (let ir = 0; ir < align.length; ir++) {
+        for (let ic = 0; ic < align.length; ic++) {
+          if ((ir === 0 && ic === 0) || (ir === 0 && ic === align.length - 1) || (ir === align.length - 1 && ic === 0)) continue;
+          const r0 = align[ir], c0 = align[ic];
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              setFunc(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < 9; i++) { if (i !== 6) { setFunc(8, i, 0); setFunc(i, 8, 0); } }
+      for (let i = 0; i < 8; i++) { setFunc(8, size - 1 - i, 0); setFunc(size - 1 - i, 8, 0); }
+      setFunc(size - 8, 8, 1);
+
+      if (v >= 7) {
+        let rem = v;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >> 11) * 0x1F25);
+        const vbits = (v << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const bit = (vbits >> i) & 1;
+          const a = size - 11 + (i % 3);
+          const b = Math.floor(i / 3);
+          setFunc(a, b, bit);
+          setFunc(b, a, bit);
+        }
+      }
+
+      const cwBits = [];
+      for (const cw of codewords) {
+        for (let i = 7; i >= 0; i--) cwBits.push((cw >> i) & 1);
+      }
+      let bi = 0, up = true;
+      for (let col = size - 1; col >= 1; col -= 2) {
+        if (col === 6) col--;
+        for (let step = 0; step < size; step++) {
+          const r = up ? (size - 1 - step) : step;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = col - dx;
+            if (!isFunc[r][c]) mat[r][c] = bi < cwBits.length ? cwBits[bi++] : 0;
+          }
+        }
+        up = !up;
+      }
+
+      const maskFn = (m, r, c) => {
+        if (m === 0) return (r + c) % 2 === 0;
+        if (m === 1) return r % 2 === 0;
+        if (m === 2) return c % 3 === 0;
+        if (m === 3) return (r + c) % 3 === 0;
+        if (m === 4) return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+        if (m === 5) return ((r * c) % 2) + ((r * c) % 3) === 0;
+        if (m === 6) return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+        return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      };
+
+      const drawFormat = (g, m) => {
+        const data = (0b00 << 3) | m;
+        let rem = data;
+        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+        const fbits = ((data << 10) | rem) ^ 0x5412;
+        for (let i = 0; i < 6; i++) g[8][i] = (fbits >> (14 - i)) & 1;
+        g[8][7] = (fbits >> 8) & 1;
+        g[8][8] = (fbits >> 7) & 1;
+        g[7][8] = (fbits >> 6) & 1;
+        for (let i = 0; i < 6; i++) g[5 - i][8] = (fbits >> (5 - i)) & 1;
+        for (let i = 0; i < 8; i++) g[8][size - 1 - i] = (fbits >> i) & 1;
+        for (let i = 0; i < 7; i++) g[size - 7 + i][8] = (fbits >> (14 - i)) & 1;
+      };
+
+      let bestGrid = null, bestPen = Infinity;
+      for (let m = 0; m < 8; m++) {
+        const g = mat.map(row => new Uint8Array(row));
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!isFunc[r][c] && maskFn(m, r, c)) g[r][c] ^= 1;
+          }
+        }
+        drawFormat(g, m);
+        let pen = 0, dark = 0;
+        for (let r = 0; r < size; r++) {
+          let run = 1;
+          for (let c = 0; c < size; c++) {
+            dark += g[r][c];
+            if (c > 0) {
+              if (g[r][c] === g[r][c - 1]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; }
+              else run = 1;
+            }
+          }
+        }
+        for (let c = 0; c < size; c++) {
+          let run = 1;
+          for (let r = 1; r < size; r++) {
+            if (g[r][c] === g[r - 1][c]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; }
+            else run = 1;
+          }
+        }
+        for (let r = 0; r < size - 1; r++) {
+          for (let c = 0; c < size - 1; c++) {
+            const s = g[r][c] + g[r][c + 1] + g[r + 1][c] + g[r + 1][c + 1];
+            if (s === 0 || s === 4) pen += 3;
+          }
+        }
+        pen += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+        if (pen < bestPen) { bestPen = pen; bestGrid = g; }
+      }
+      return bestGrid;
+    }
+
+    function renderQrToCanvas(canvas, text, pxSize = 216) {
+      if (!canvas) return;
+      const grid = encodeQrMatrix(text);
+      const n = grid.length;
+      const margin = 4;
+      const total = n + margin * 2;
+      const scale = Math.max(2, Math.floor(pxSize / total));
+      const actual = total * scale;
+      canvas.width = actual;
+      canvas.height = actual;
+      canvas.style.width = pxSize + 'px';
+      canvas.style.height = pxSize + 'px';
+      canvas.style.imageRendering = 'pixelated';
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, actual, actual);
+      ctx.fillStyle = '#09151a';
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (grid[r][c]) {
+            ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+          }
+        }
+      }
+    }
+
+    // ================= HELPERS =================
+    function toast(msg, kind = '') {
+      const el = document.createElement('div');
+      el.className = 'toast ' + kind;
+      el.textContent = msg;
+      $('#toastRoot').appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+    }
+
+    function openModal(html) {
+      $('#modalRoot').innerHTML = `<div class="modal-backdrop"><div class="modal-card" role="dialog" aria-modal="true">${html}</div></div>`;
+      const back = $('#modalRoot .modal-backdrop');
+      back.onclick = (e) => { if (e.target === back) closeModal(); };
+      $$('#modalRoot .close-modal').forEach(b => b.onclick = closeModal);
+    }
+    function closeModal() { $('#modalRoot').innerHTML = ''; }
+
+    function isHost() { return !app.room.online || !!app.room.me?.isHost; }
+    function isPrivileged() { return !app.room.online || isHost() || app.room.me?.role === 'coach'; }
+
+    function viewLineId() { return app.coachMode.active ? app.coachMode.lineId : app.activeLineId; }
+    function viewPointer() { return app.coachMode.active ? app.coachMode.pointer : app.pointer; }
+    function viewLine() { return app.lines[viewLineId()] || app.lines.main; }
+    function viewState() {
+      if (!app.coachMode.active) {
+        return { board: app.board, turn: app.turn, lastMove: app.lastMove, lineId: app.activeLineId, pointer: app.pointer };
+      }
+      const line = viewLine();
+      const ptr = Math.max(-1, Math.min(line.moves.length - 1, app.coachMode.pointer));
+      if (ptr < 0) return { board: line.baseBoard, turn: line.baseTurn, lastMove: null, lineId: line.id, pointer: -1 };
+      const m = line.moves[ptr];
+      const pth = m.path || [];
+      return {
+        board: m.afterBoard,
+        turn: m.turnAfter,
+        lastMove: pth.length ? { from: pth[Math.max(0, pth.length - 2)], to: pth[pth.length - 1] } : null,
+        lineId: line.id,
+        pointer: ptr
+      };
+    }
+
+    function nodeKey() { return `${viewLineId()}@${viewPointer()}`; }
+    function currentAnnotations() {
+      const k = nodeKey();
+      if (!Array.isArray(app.annotationSets[k])) app.annotationSets[k] = [];
+      return app.annotationSets[k];
+    }
+
+    function toScreenPt(p) { return app.flipped ? { x: 1 - p.x, y: 1 - p.y } : p; }
+    function toCanonPt(p) { return toScreenPt(p); }
+
+    function cellToScreenRC(idx) {
+      const [r, c] = Core.idxToRC(idx);
+      return app.flipped ? [7 - r, 7 - c] : [r, c];
+    }
+
+    // ================= THEME & PALETTE =================
+    function applyThemeAndPalette() {
+      document.body.classList.toggle('daylight', app.theme === 'daylight');
+      document.body.classList.toggle('match-focus', app.matchFocus);
+      const pal = PALETTES[app.palette] || PALETTES.pearl;
+      const st = document.documentElement.style;
+      st.setProperty('--piece-a-light', pal.aL);
+      st.setProperty('--piece-a-base', pal.aB);
+      st.setProperty('--piece-a-dark', pal.aD);
+      st.setProperty('--piece-b-light', pal.bL);
+      st.setProperty('--piece-b-base', pal.bB);
+      st.setProperty('--piece-b-dark', pal.bD);
+      $('#hubThemeBtn').textContent = app.theme === 'daylight' ? '🌙 Studio Dark' : '☀ Daylight';
+      $('#themeTopBtn').textContent = app.theme === 'daylight' ? '🌙' : '☀';
+      $('#hubSoundBtn').textContent = app.soundOn ? '🔊 เสียงเปิด' : '🔇 เสียงปิด';
+      $('#soundTopBtn').textContent = app.soundOn ? '🔊' : '🔇';
+      $('#paletteSelect').value = app.palette;
+    }
+
+    // ================= BOARD DOM & GPU RENDERING =================
+    function buildBoardGrid() {
+      const grid = $('#boardGrid');
+      grid.innerHTML = '';
+      for (let cell = 0; cell < 64; cell++) {
+        const r = Math.floor(cell / 8), c = cell % 8, dark = (r + c) % 2 === 1;
+        const sq = document.createElement('div');
+        sq.className = 'sq ' + (dark ? 'dark' : 'light');
+        sq.dataset.cell = cell;
+        if (dark) {
+          const idx = Core.rcToIdx(r, c);
+          sq.dataset.idx = idx;
+          const num = document.createElement('span');
+          num.className = 'sq-num';
+          num.textContent = idx + 1;
+          sq.appendChild(num);
+        }
+        sqNodes[cell] = sq;
+        grid.appendChild(sq);
+      }
+    }
+
+    function updateBoardSize() {
+      if (app.screen !== 'game') return;
+      const stage = $('#boardStage');
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      const isMob = window.innerWidth <= 960;
+      let extra = 0;
+      if (!$('#matchWaitBanner').classList.contains('hidden')) extra += 46;
+      if (!$('#ruleBanner').classList.contains('hidden')) extra += 38;
+      if (!$('#decisionBanner').classList.contains('hidden')) extra += 46;
+      if (!$('#resultBanner').classList.contains('hidden')) extra += 46;
+      if (!$('#coachCapsule').classList.contains('hidden')) extra += 48;
+      if (!$('#setupBar').classList.contains('hidden')) extra += 64;
+      const availW = Math.max(220, rect.width - (isMob ? 12 : 28));
+      const availH = Math.max(220, rect.height - 132 - extra);
+      const size = Math.floor(Math.min(availW, availH, isMob ? 540 : 650));
+      document.documentElement.style.setProperty('--board-size', size + 'px');
+    }
+
+    function renderBoard(animateFrom = null, animateTo = null, animateCaptured = []) {
+      const vs = viewState();
+      const board = app.pendingCapture ? app.pendingCapture.workBoard : vs.board;
+      const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
+      const last = app.pendingCapture ? app.pendingCapture.lastStep : vs.lastMove;
+      const hintsAllowed = app.mode !== 'match' && app.moveHints;
+      const forcedSet = (!app.setupMode && hintsAllowed)
+        ? new Set(Core.allCaptures(board, turn).map(x => x.from))
+        : new Set();
+
+      // Update square orientation & highlights
+      for (let cell = 0; cell < 64; cell++) {
+        const sq = sqNodes[cell];
+        sq.style.order = String(app.flipped ? 63 - cell : cell);
+        if (sq.dataset.idx !== undefined) {
+          const idx = Number(sq.dataset.idx);
+          sq.classList.toggle('last-from', !!last && idx === last.from);
+          sq.classList.toggle('last-to', !!last && idx === last.to);
+          sq.classList.toggle('selected', app.selected === idx);
+          sq.querySelectorAll('.hint-dot,.hint-ring').forEach(n => n.remove());
+        }
+      }
+
+      if (hintsAllowed && app.legalTargets.length) {
+        for (const t of app.legalTargets) {
+          const sq = sqNodes.find(s => Number(s.dataset.idx) === t.to);
+          if (!sq) continue;
+          const m = document.createElement('span');
+          m.className = t.capture ? 'hint-ring' : 'hint-dot';
+          sq.appendChild(m);
+        }
+      }
+
+      // Render pieces on GPU piece layer
+      const layer = $('#pieceLayer');
+      layer.innerHTML = '';
+      pieceNodes.clear();
+
+      for (let idx = 0; idx < 32; idx++) {
+        const val = board[idx];
+        if (!val) continue;
+        const [sr, sc] = cellToScreenRC(idx);
+        const wrap = document.createElement('div');
+        wrap.className = 'piece-wrap';
+        wrap.dataset.idx = idx;
+
+        if (animateFrom !== null && animateTo === idx && !app.matchFocus) {
+          const [fr, fc] = cellToScreenRC(animateFrom);
+          wrap.style.transform = `translate3d(${fc * 100}%, ${fr * 100}%, 0)`;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              wrap.style.transform = `translate3d(${sc * 100}%, ${sr * 100}%, 0)`;
+            });
+          });
+        } else {
+          wrap.style.transform = `translate3d(${sc * 100}%, ${sr * 100}%, 0)`;
+        }
+
+        const piece = document.createElement('div');
+        piece.className = 'piece ' + (Core.sideOf(val) === 'red' ? 'red' : 'black') +
+          (app.selected === idx ? ' lifted' : '') +
+          (forcedSet.has(idx) ? ' forced' : '');
+        if (Core.isKing(val)) {
+          const kr = document.createElement('span');
+          kr.className = 'king-ring';
+          kr.textContent = 'H';
+          piece.appendChild(kr);
+        }
+        wrap.appendChild(piece);
+        layer.appendChild(wrap);
+        pieceNodes.set(idx, wrap);
+      }
+
+      // Update piece counts
+      const redCnt = board.filter(p => Core.sideOf(p) === 'red').length;
+      const blackCnt = board.filter(p => Core.sideOf(p) === 'black').length;
+      if (app.flipped) {
+        $('#topCount').textContent = redCnt + ' ตัว';
+        $('#botCount').textContent = blackCnt + ' ตัว';
+      } else {
+        $('#topCount').textContent = blackCnt + ' ตัว';
+        $('#botCount').textContent = redCnt + ' ตัว';
+      }
+    }
+
+    async function animateMovePath(beforeBoard, path) {
+      if (app.matchFocus || !Array.isArray(path) || path.length < 2) {
+        renderBoard();
+        return;
+      }
+      // Step-by-step animation for single or multi-capture!
+      let tempBoard = beforeBoard.slice();
+      for (let i = 0; i < path.length - 1; i++) {
+        const from = path[i], to = path[i + 1];
+        const piece = tempBoard[from];
+        const [r1, c1] = Core.idxToRC(from);
+        const [r2, c2] = Core.idxToRC(to);
+        const dr = Math.sign(r2 - r1), dc = Math.sign(c2 - c1);
+        let cap = -1;
+        let rr = r1 + dr, cc = c1 + dc;
+        while (rr !== r2 || cc !== c2) {
+          const j = Core.rcToIdx(rr, cc);
+          if (j >= 0 && tempBoard[j] !== 0) { cap = j; break; }
+          rr += dr; cc += dc;
+        }
+        tempBoard[from] = 0;
+        tempBoard[to] = piece;
+        if (cap >= 0) tempBoard[cap] = 0;
+        if (i === path.length - 2 && !Core.isKing(piece) && Core.isPromotionRow(Core.sideOf(piece), r2)) {
+          tempBoard[to] = Core.promote(piece);
+        }
+        playWoodSound(cap >= 0 ? 'capture' : 'move');
+        // Render intermediate frame
+        const savedPending = app.pendingCapture;
+        app.pendingCapture = { workBoard: tempBoard, turnBefore: Core.sideOf(piece), lastStep: { from, to } };
+        renderBoard(from, to);
+        app.pendingCapture = savedPending;
+        if (i < path.length - 2) await new Promise(r => setTimeout(r, 240));
+      }
+      setTimeout(() => renderBoard(), 210);
+    }
+
+    // ================= ANNOTATIONS & LASER =================
+    function colorHex(c) {
+      return c === 'red' ? '#ff5e6c' : (c === 'green' ? '#46d493' : '#e5c46a');
+    }
+
+    function renderAnnotations() {
+      const content = $('#annoContent');
+      const items = currentAnnotations();
+      content.setAttribute('transform', app.flipped ? 'rotate(180 500 500)' : '');
+      $('#annoDraft').setAttribute('transform', app.flipped ? 'rotate(180 500 500)' : '');
+
+      content.innerHTML = items.map(a => {
+        const col = colorHex(a.color);
+        if (a.type === 'pen') {
+          const pts = (a.points || []).map(p => `${p.x * 1000},${p.y * 1000}`).join(' ');
+          return `<polyline data-aid="${a.id}" points="${pts}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }
+        if (a.type === 'arrow') {
+          return `<line data-aid="${a.id}" x1="${a.x1 * 1000}" y1="${a.y1 * 1000}" x2="${a.x2 * 1000}" y2="${a.y2 * 1000}" stroke="${col}" stroke-width="11" stroke-linecap="round" marker-end="url(#ah-${a.color || 'gold'})"/>`;
+        }
+        if (a.type === 'circle') {
+          return `<circle data-aid="${a.id}" cx="${a.cx * 1000}" cy="${a.cy * 1000}" r="${a.r * 1000}" fill="none" stroke="${col}" stroke-width="10"/>`;
+        }
+        if (a.type === 'highlight') {
+          return `<rect data-aid="${a.id}" x="${a.col * 125 + 6}" y="${a.row * 125 + 6}" width="113" height="113" rx="12" fill="${col}" fill-opacity="0.24" stroke="${col}" stroke-width="7"/>`;
+        }
+        if (a.type === 'text') {
+          const rot = app.flipped ? `transform="rotate(180 ${a.x * 1000} ${a.y * 1000})"` : '';
+          return `<text data-aid="${a.id}" x="${a.x * 1000}" y="${a.y * 1000}" ${rot} fill="${col}" stroke="rgba(0,0,0,0.75)" stroke-width="7" paint-order="stroke" font-size="38" font-weight="800" text-anchor="middle">${escapeHtml(a.text)}</text>`;
+        }
+        return '';
+      }).join('');
+    }
+
+    function renderDraftShape(d) {
+      const draft = $('#annoDraft');
+      if (!d || d.type === 'laser') { draft.innerHTML = ''; return; }
+      const col = colorHex(d.color);
+      if (d.type === 'pen') {
+        const pts = d.points.map(p => `${p.x * 1000},${p.y * 1000}`).join(' ');
+        draft.innerHTML = `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      } else if (d.type === 'arrow') {
+        draft.innerHTML = `<line x1="${d.start.x * 1000}" y1="${d.start.y * 1000}" x2="${d.cur.x * 1000}" y2="${d.cur.y * 1000}" stroke="${col}" stroke-width="11" stroke-linecap="round" marker-end="url(#ah-${d.color})"/>`;
+      } else if (d.type === 'circle') {
+        const r = Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y);
+        draft.innerHTML = `<circle cx="${d.start.x * 1000}" cy="${d.start.y * 1000}" r="${r * 1000}" fill="none" stroke="${col}" stroke-width="10"/>`;
+      }
+    }
+
+    function showLaser(pt) {
+      const el = $('#remoteLaser');
+      if (!pt) { el.classList.add('hidden'); return; }
+      const sp = toScreenPt(pt);
+      el.setAttribute('cx', sp.x * 1000);
+      el.setAttribute('cy', sp.y * 1000);
+      el.classList.remove('hidden');
+    }
+
+    function pushAnnotations() {
+      renderAnnotations();
+      if (app.room.online && isPrivileged()) {
+        wsSend({ type: 'annotations_update', nodeKey: nodeKey(), items: currentAnnotations() });
+      }
+    }
+
+    // ================= UI RENDERING =================
+    function renderAll() {
+      const vs = viewState();
+      const online = app.room.online;
+      const priv = isPrivileged();
+
+      // Local perspective auto-flip for Black player (unless manually flipped)
+      if (online && !app.manualFlip) {
+        const seat = app.room.me?.seat;
+        if (seat === 'black') app.flipped = true;
+        else if (seat === 'red') app.flipped = false;
+      }
+
+      document.body.classList.toggle('coach-mode', app.coachMode.active);
+      document.body.classList.toggle('coach-drawing', app.coachMode.active && priv && app.coachTool !== 'move');
+
+      // Top pills
+      $('#roomPill').className = 'status-pill ' + (online ? 'live' : 'offline');
+      $('#roomPillText').textContent = online ? `ห้อง ${app.room.code}` : 'ฝึกออฟไลน์';
+      $('#statePill').className = 'status-pill ' + (app.coachMode.active ? 'coach' : 'live');
+      $('#statePillText').textContent = app.setupMode ? 'ตั้งกระดาน' : (app.coachMode.active ? 'โหมดสอน (กรอบทอง)' : (app.mode === 'match' ? 'จำลองแข่งขัน' : 'โหมดเล่นจริง'));
+
+      // Role-Based UI Visibility
+      $('#goOnlineBtn').classList.toggle('hidden', online);
+      $('#inviteBtn').classList.toggle('hidden', !online);
+      $('#membersBtn').classList.toggle('hidden', !online);
+      $('#memberCountTop').textContent = app.room.participants.length || 1;
+      $('#meetBtn').classList.toggle('hidden', !online || (!app.room.meetUrl && !priv));
+      $('#setupTopBtn').classList.toggle('hidden', !priv || (app.mode === 'match' && app.status === 'playing'));
+
+      const showCoach = priv && !(app.mode === 'match' && app.status === 'playing');
+      $('#coachToggleBtn').classList.toggle('hidden', !showCoach);
+      $('#coachToggleBtn').textContent = app.coachMode.active ? '▶ กลับสู่เกมจริง' : '✎ หยุดเพื่ออธิบาย (โหมดสอน)';
+      $('#coachToggleBtn').className = app.coachMode.active ? 'btn btn-live' : 'btn btn-coach';
+      $('#mobCoachBtn').classList.toggle('hidden', !showCoach);
+      $('#mobCoachBtn').innerHTML = app.coachMode.active ? '<span>▶</span>กลับเกมจริง' : '<span>✎</span>โหมดสอน';
+
+      $('#coachCapsule').classList.toggle('hidden', !(app.coachMode.active && priv));
+      $('#setupBar').classList.toggle('hidden', !app.setupMode);
+      $('#moveMetaEditor').classList.toggle('hidden', !priv);
+
+      // Player Bars (respecting local flip)
+      const redName = online ? (app.room.seats.red?.name || 'ว่าง (ฝ่าย A)') : app.playerA;
+      const blackName = online ? (app.room.seats.black?.name || 'ว่าง (ฝ่าย B)') : app.playerB;
+      const redOnline = online ? !!app.room.seats.red?.online : true;
+      const blackOnline = online ? !!app.room.seats.black?.online : true;
+      const redReady = online ? !!app.room.seats.red?.ready : true;
+      const blackReady = online ? !!app.room.seats.black?.ready : true;
+      const waitMatch = online && app.mode === 'match' && !app.room.sessionStarted;
+
+      const topIsRed = app.flipped;
+      $('#topAvatar').className = 'avatar ' + (topIsRed ? 'a' : 'b');
+      $('#topAvatar').childNodes[0].textContent = topIsRed ? 'A' : 'B';
+      $('#topPresence').className = 'presence-dot ' + ((topIsRed ? redOnline : blackOnline) ? 'online' : '');
+      $('#topName').textContent = topIsRed ? redName : blackName;
+      $('#topSub').textContent = topIsRed ? 'ฝ่าย A • เดินก่อน' : 'ฝ่าย B • เดินหลัง';
+      $('#topTurnTag').classList.toggle('hidden', vs.turn !== (topIsRed ? 'red' : 'black'));
+      $('#topPlayerBar').classList.toggle('active-turn', vs.turn === (topIsRed ? 'red' : 'black') && app.status === 'playing');
+      $('#topReadyTag').classList.toggle('hidden', !waitMatch);
+      $('#topReadyTag').textContent = (topIsRed ? redReady : blackReady) ? 'พร้อม' : 'รอพร้อม';
+      $('#topReadyTag').classList.toggle('ok', topIsRed ? redReady : blackReady);
+
+      $('#botAvatar').className = 'avatar ' + (topIsRed ? 'b' : 'a');
+      $('#botAvatar').childNodes[0].textContent = topIsRed ? 'B' : 'A';
+      $('#botPresence').className = 'presence-dot ' + ((topIsRed ? blackOnline : redOnline) ? 'online' : '');
+      $('#botName').textContent = topIsRed ? blackName : redName;
+      $('#botSub').textContent = topIsRed ? 'ฝ่าย B • เดินหลัง' : 'ฝ่าย A • เดินก่อน';
+      $('#botTurnTag').classList.toggle('hidden', vs.turn !== (topIsRed ? 'black' : 'red'));
+      $('#botPlayerBar').classList.toggle('active-turn', vs.turn === (topIsRed ? 'black' : 'red') && app.status === 'playing');
+      $('#botReadyTag').classList.toggle('hidden', !waitMatch);
+      $('#botReadyTag').textContent = (topIsRed ? blackReady : redReady) ? 'พร้อม' : 'รอพร้อม';
+      $('#botReadyTag').classList.toggle('ok', topIsRed ? blackReady : redReady);
+
+      // Match wait banner
+      $('#matchWaitBanner').classList.toggle('hidden', !waitMatch);
+      if (waitMatch) {
+        const both = redReady && blackReady && app.room.seats.red && app.room.seats.black;
+        $('#matchWaitText').textContent = both ? 'ทั้งสองฝ่ายพร้อมแล้ว! Host กดเริ่มแข่งได้เลย' : 'โหมดแข่งขัน: รอผู้เล่น A และ B กดพร้อม';
+        $('#readyMatchBtn').classList.toggle('hidden', !app.room.me?.seat);
+        $('#readyMatchBtn').textContent = app.room.me?.ready ? '✓ พร้อมแล้ว' : '○ กดพร้อม';
+        $('#startMatchBtn').classList.toggle('hidden', !isHost());
+        $('#startMatchBtn').disabled = !both;
+      }
+
+      // Draw Rule Banner (shows ONLY when counting started or repetition >= 2)
+      const chrono = Core.chronologyMoves(app.lines, vs.lineId, vs.pointer);
+      const audit = Core.rulesAuditTimeline(chrono);
+      const showRule = !app.setupMode && (audit.count16 > 0 || audit.repeat >= 2);
+      $('#ruleBanner').classList.toggle('hidden', !showRule);
+      if (showRule) {
+        $('#ruleBanner').textContent = `กฎเสมอ: นับ 16 ก้าว ${Math.min(32, audit.count16)}/32 • ตำแหน่งซ้ำ ${audit.repeat}/3`;
+      }
+
+      // Draw Offer Banner
+      const offer = online ? app.room.decision?.offer : null;
+      const showOffer = !!offer && app.status === 'playing';
+      $('#decisionBanner').classList.toggle('hidden', !showOffer);
+      if (showOffer) {
+        const mine = offer.byMemberId === app.room.me?.memberId;
+        const canAnswer = !mine && (!!app.room.me?.seat || (priv && app.mode === 'practice'));
+        $('#decisionText').textContent = mine ? 'คุณส่งคำขอเสมอแล้ว รออีกฝ่ายตอบรับ...' : `${offer.byName} ขอเสมอ — คุณต้องการยอมรับหรือไม่?`;
+        $('#acceptDrawBtn').classList.toggle('hidden', !canAnswer);
+        $('#declineDrawBtn').classList.toggle('hidden', !canAnswer);
+        $('#withdrawDrawBtn').classList.toggle('hidden', !mine);
+      }
+
+      // Result Banner
+      const showResult = !app.setupMode && app.status === 'finished' && !!app.result;
+      $('#resultBanner').classList.toggle('hidden', !showResult);
+      if (showResult) $('#resultBannerText').textContent = `🏆 จบเกม: ${app.result}`;
+
+      // Game Decision Buttons (3 separate buttons)
+      const canDecide = !app.setupMode && app.status === 'playing' && (!online || (app.room.sessionStarted && (!!app.room.me?.seat || (priv && app.mode === 'practice'))));
+      ['#deskNewGameBtn', '#mobNewGameBtn'].forEach(s => $(s).disabled = !priv);
+      ['#deskDrawBtn', '#mobDrawBtn'].forEach(s => $(s).disabled = !canDecide || !!offer);
+      ['#deskResignBtn', '#mobResignBtn'].forEach(s => $(s).disabled = !canDecide);
+      ['#undoBtn', '#mobUndoBtn'].forEach(s => $(s).disabled = !priv || app.mode === 'match' || (vs.pointer < 0 && !app.pendingCapture));
+
+      renderHistory();
+      renderAnnotations();
+      renderClocks();
+      updateBoardSize();
+      renderBoard();
+    }
+
+    function renderHistory() {
+      const curLineId = viewLineId();
+      const curPtr = viewPointer();
+
+      // Line Tabs
+      const tabs = $('#lineTabs');
+      tabs.innerHTML = Object.values(app.lines).map(l =>
+        `<button class="line-tab ${l.id === curLineId ? 'active' : ''}" data-lid="${l.id}">${l.id === 'main' ? '● ' : '⑂ '}${escapeHtml(l.name)} (${l.moves.length})</button>`
+      ).join('');
+      $$('#lineTabs .line-tab').forEach(b => b.onclick = () => selectLine(b.dataset.lid));
+
+      // Full Ancestry Path
+      const path = Core.buildHistoryPath(app.lines, curLineId);
+      const list = $('#movesList');
+      list.innerHTML = '';
+
+      let activeIdx = 0;
+      if (curPtr >= 0) {
+        const found = path.findIndex(x => x.lineId === curLineId && x.pointer === curPtr);
+        activeIdx = found >= 0 ? found + 1 : path.length;
+      } else {
+        const l = app.lines[curLineId];
+        if (l && l.parentLineId) {
+          const found = path.findIndex(x => x.lineId === l.parentLineId && x.pointer === l.parentPointer);
+          activeIdx = found >= 0 ? found + 1 : 0;
+        }
+      }
+
+      if (!path.length) {
+        list.innerHTML = '<div style="padding:22px;text-align:center;color:var(--text-muted);font-size:12px;">ยังไม่มีบันทึกการเดินหมาก</div>';
+      } else {
+        for (let i = 0; i < path.length; i += 2) {
+          const row = document.createElement('div');
+          row.className = 'move-row';
+          const no = document.createElement('div');
+          no.className = 'move-no';
+          no.textContent = (Math.floor(i / 2) + 1) + '.';
+          row.appendChild(no);
+
+          [i, i + 1].forEach(k => {
+            const item = path[k];
+            if (!item) { row.appendChild(document.createElement('div')); return; }
+            const btn = document.createElement('button');
+            btn.className = 'move-btn' + (k + 1 === activeIdx ? ' active' : '');
+            btn.innerHTML = `<span>${escapeHtml(item.move.notation)}</span><span style="color:var(--accent-coach);">${escapeHtml(item.move.badge || '')}</span>`;
+            btn.onclick = () => navigateTo(item.lineId, item.pointer);
+            row.appendChild(btn);
+          });
+          list.appendChild(row);
+
+          // Inline comments & child variations
+          for (let k = i; k < Math.min(i + 2, path.length); k++) {
+            const item = path[k];
+            if (item.move.comment) {
+              const note = document.createElement('div');
+              note.className = 'move-comment-note';
+              note.textContent = item.move.comment;
+              list.appendChild(note);
+            }
+            const children = Object.values(app.lines).filter(l => l.parentLineId === item.lineId && l.parentPointer === item.pointer && l.id !== curLineId);
+            children.forEach(ch => {
+              const chBtn = document.createElement('button');
+              chBtn.className = 'move-branch-chip';
+              chBtn.textContent = `⑂ ${ch.name} (${ch.moves.length} ตา)`;
+              chBtn.onclick = () => selectLine(ch.id);
+              list.appendChild(chBtn);
+            });
+          }
+        }
+      }
+
+      $('#historySlider').max = String(path.length);
+      $('#historySlider').value = String(activeIdx);
+
+      // Update move comment/badge editor
+      const curMove = curPtr >= 0 ? app.lines[curLineId]?.moves[curPtr] : null;
+      $('#moveCommentInput').value = curMove?.comment || '';
+      $('#moveCommentInput').disabled = !curMove;
+      $('#saveMoveCommentBtn').disabled = !curMove;
+      $$('.badge-opt').forEach(b => {
+        b.disabled = !curMove;
+        b.classList.toggle('active', !!curMove && curMove.badge === b.dataset.badge);
+      });
+    }
+
+    function selectLine(lineId) {
+      if (!app.lines[lineId]) return;
+      const line = app.lines[lineId];
+      const ptr = line.moves.length - 1;
+      navigateTo(lineId, ptr);
+    }
+
+    function navigateTo(lineId, pointer) {
+      const line = app.lines[lineId];
+      if (!line) return;
+      const ptr = Math.max(-1, Math.min(line.moves.length - 1, pointer));
+      if (app.room.online) {
+        if (!isPrivileged()) return toast('เฉพาะ Host/Coach สามารถเลื่อนดูประวัติร่วมกันได้', 'err');
+        if (!app.coachMode.active) {
+          wsSend({ type: 'toggle_coach', active: true });
+        }
+        app.coachMode = { active: true, lineId, pointer: ptr };
+        wsSend({ type: 'coach_navigate', lineId, pointer: ptr });
+        renderAll();
+      } else {
+        if (app.coachMode.active) {
+          app.coachMode = { active: true, lineId, pointer: ptr };
+        } else {
+          app.activeLineId = lineId;
+          app.pointer = ptr;
+          if (ptr < 0) {
+            app.board = line.baseBoard.slice();
+            app.turn = line.baseTurn;
+            app.lastMove = null;
+          } else {
+            const m = line.moves[ptr];
+            app.board = m.afterBoard.slice();
+            app.turn = m.turnAfter;
+            app.lastMove = { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] };
+          }
+        }
+        app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+        renderAll();
+      }
+    }
+
+    function jumpHistoryStep(delta) {
+      const path = Core.buildHistoryPath(app.lines, viewLineId());
+      const curIdx = Number($('#historySlider').value) || 0;
+      const next = Math.max(0, Math.min(path.length, curIdx + delta));
+      jumpHistoryIndex(next);
+    }
+
+    function jumpHistoryIndex(idx) {
+      const path = Core.buildHistoryPath(app.lines, viewLineId());
+      const n = Math.max(0, Math.min(path.length, idx));
+      if (n === 0) navigateTo('main', -1);
+      else navigateTo(path[n - 1].lineId, path[n - 1].pointer);
+    }
+
+    // ================= SERVER-SYNCED CLOCK =================
+    function formatClock(ms) {
+      const sec = Math.max(0, Math.ceil(ms / 1000));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function renderClocks() {
+      const c = app.room.clock;
+      if (!app.room.online || !c || c.type === 'none') {
+        $('#topClock').textContent = '∞'; $('#botClock').textContent = '∞';
+        $('#topClock').className = 'clock-box'; $('#botClock').className = 'clock-box';
+        return;
+      }
+      const now = Date.now() + app.room.serverOffsetMs;
+      const running = !c.paused && app.room.sessionStarted && app.status === 'playing' && !app.coachMode.active && c.runningSince > 0;
+      const elapsed = running ? Math.max(0, now - c.runningSince) : 0;
+      const redMs = app.turn === 'red' ? Math.max(0, c.redMs - elapsed) : c.redMs;
+      const blackMs = app.turn === 'black' ? Math.max(0, c.blackMs - elapsed) : c.blackMs;
+
+      const topMs = app.flipped ? redMs : blackMs;
+      const botMs = app.flipped ? blackMs : redMs;
+      const topActive = running && app.turn === (app.flipped ? 'red' : 'black');
+      const botActive = running && app.turn === (app.flipped ? 'black' : 'red');
+
+      $('#topClock').textContent = formatClock(topMs);
+      $('#botClock').textContent = formatClock(botMs);
+      $('#topClock').className = 'clock-box' + (topActive ? ' active' : '') + (topActive && topMs <= 10000 ? ' low' : '');
+      $('#botClock').className = 'clock-box' + (botActive ? ' active' : '') + (botActive && botMs <= 10000 ? ' low' : '');
+
+      const activeMs = app.turn === 'red' ? redMs : blackMs;
+      if (running && activeMs > 0 && activeMs <= 10000) {
+        const s = Math.ceil(activeMs / 1000);
+        if (s !== lastTickSec) { lastTickSec = s; playWoodSound('tick'); }
+      } else {
+        lastTickSec = -1;
+      }
+    }
+    setInterval(renderClocks, 200);
+
+    // ================= BOARD INTERACTION (CLICK + GPU DRAG) =================
+    function canMoveCurrentBoard(side) {
+      if (app.setupMode) return isPrivileged();
+      if (app.coachMode.active) return isPrivileged() && app.coachTool === 'move';
+      if (app.status === 'finished') return false;
+      if (!app.room.online) return true;
+      if (!app.room.sessionStarted) return false;
+      if (isPrivileged() && app.mode === 'practice') return true;
+      return app.room.me?.seat === side;
+    }
+
+    function handleSquareTap(idx) {
+      if (app.setupMode) { handleSetupTap(idx); return; }
+      if (app.coachMode.active && app.coachTool !== 'move') return;
+
+      const vs = viewState();
+      const board = app.pendingCapture ? app.pendingCapture.workBoard : vs.board;
+      const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
+
+      if (!canMoveCurrentBoard(turn)) {
+        if (app.status === 'finished') toast('เกมจบแล้ว กดเริ่มเกมใหม่เพื่อเล่นต่อ');
+        else if (app.room.online && !app.room.sessionStarted) toast('รอเริ่มการแข่งขันก่อน');
+        else toast('ยังไม่ถึงตาของคุณ');
+        return;
+      }
+
+      if (app.selected !== null) {
+        const hit = app.legalTargets.find(t => t.to === idx);
+        if (hit) { executeStep(app.selected, hit); return; }
+        if (app.pendingCapture) { toast('ต้องกินต่อด้วยหมากตัวเดิม', 'err'); return; }
+      }
+
+      const piece = board[idx];
+      if (piece && Core.sideOf(piece) === turn) {
+        const legal = Core.legalForPiece(board, idx, turn);
+        if (!legal.length) {
+          toast(Core.allCaptures(board, turn).length ? 'มีตาบังคับกินบนกระดาน' : 'หมากตัวนี้ไม่มีตาเดิน', 'err');
+          return;
+        }
+        app.selected = idx;
+        app.legalTargets = legal;
+        renderBoard();
+      } else {
+        app.selected = null;
+        app.legalTargets = [];
+        renderBoard();
+      }
+    }
+
+    function executeStep(from, target) {
+      const vs = viewState();
+      if (!app.pendingCapture) {
+        app.pendingCapture = {
+          beforeBoard: vs.board.slice(),
+          workBoard: vs.board.slice(),
+          turnBefore: vs.turn,
+          path: [from],
+          captured: [],
+          lastStep: null
+        };
+      }
+      const pc = app.pendingCapture;
+      const b = pc.workBoard;
+      const moving = b[from];
+      b[from] = P.EMPTY;
+      b[target.to] = moving;
+      if (target.capture) {
+        b[target.captured] = P.EMPTY;
+        pc.captured.push(target.captured);
+      }
+      const [r] = Core.idxToRC(target.to);
+      const promoted = !Core.isKing(moving) && Core.isPromotionRow(pc.turnBefore, r);
+      if (promoted) b[target.to] = Core.promote(moving);
+      pc.path.push(target.to);
+      pc.lastStep = { from, to: target.to };
+
+      playWoodSound(target.capture ? 'capture' : 'move');
+
+      // Check multi-capture continuation (promotion stops immediately!)
+      if (target.capture && !promoted) {
+        const more = Core.getCaptures(b, target.to);
+        if (more.length) {
+          app.selected = target.to;
+          app.legalTargets = more;
+          // Broadcast intermediate hop as ephemeral for smooth viewer experience
+          if (app.room.online) {
+            wsSend({ type: 'ephemeral', kind: 'hop', data: { from, to: target.to, captured: target.captured } });
+          }
+          renderBoard(from, target.to);
+          return;
+        }
+      }
+
+      // Turn complete! Commit optimistically
+      const fullPath = pc.path.slice();
+      const inCoach = app.coachMode.active;
+      const beforeSnap = pc.beforeBoard.slice();
+      app.pendingCapture = null;
+      app.selected = null;
+      app.legalTargets = [];
+      if (promoted) playWoodSound('king');
+
+      const res = Core.applyMoveToLines(app.lines, viewLineId(), viewPointer(), fullPath);
+      if (!res.ok) { toast(res.message, 'err'); renderAll(); return; }
+
+      if (inCoach) {
+        app.coachMode.lineId = res.lineId;
+        app.coachMode.pointer = res.pointer;
+        if (res.branched) toast(`สร้าง ${res.branchName} อัตโนมัติ`, 'ok');
+      } else {
+        app.activeLineId = res.lineId;
+        app.pointer = res.pointer;
+        app.board = res.board;
+        app.turn = res.turn;
+        app.lastMove = res.lastMove;
+        if (res.branched) toast(`สร้าง ${res.branchName} อัตโนมัติ`, 'ok');
+        const chrono = Core.chronologyMoves(app.lines, app.activeLineId, app.pointer);
+        const out = Core.rulesOutcome(app.board, app.turn, chrono);
+        if (out.done) {
+          app.status = 'finished';
+          app.result = out.result;
+          playWoodSound('king');
+        }
+      }
+
+      renderAll();
+      renderBoard(fullPath[fullPath.length - 2], fullPath[fullPath.length - 1]);
+
+      if (app.room.online) {
+        const mutationId = 'M_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        wsSend({ type: 'move', mutationId, path: fullPath, inCoachMode: inCoach });
+      }
+    }
+
+    // Smart Setup (tap cycle / drag move)
+    function handleSetupTap(idx) {
+      if (app.setupTool === 'cycle') {
+        const order = [0, 1, 2, 3, 4];
+        const next = order[(order.indexOf(app.board[idx]) + 1) % order.length];
+        app.board[idx] = next;
+      } else {
+        app.board[idx] = Number(app.setupTool);
+      }
+      playWoodSound('move');
+      renderBoard();
+    }
+
+    function bindBoardPointer() {
+      const grid = $('#boardGrid');
+      grid.addEventListener('pointerdown', (e) => {
+        if (app.coachMode.active && app.coachTool !== 'move') return;
+        const sq = e.target.closest('.sq.dark');
+        if (!sq) return;
+        const idx = Number(sq.dataset.idx);
+        const vs = viewState();
+        const board = app.pendingCapture ? app.pendingCapture.workBoard : vs.board;
+        const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
+
+        if (app.setupMode) {
+          if (app.setupTool === 'cycle' && board[idx] !== 0) {
+            app.drag = { pointerId: e.pointerId, from: idx, sx: e.clientX, sy: e.clientY, moved: false, setup: true };
+            try { grid.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          return;
+        }
+
+        if (board[idx] && Core.sideOf(board[idx]) === turn && canMoveCurrentBoard(turn)) {
+          const legal = app.pendingCapture ? (idx === app.selected ? app.legalTargets : []) : Core.legalForPiece(board, idx, turn);
+          if (legal.length) {
+            app.drag = { pointerId: e.pointerId, from: idx, sx: e.clientX, sy: e.clientY, moved: false, setup: false };
+            try { grid.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        }
+      });
+
+      grid.addEventListener('pointermove', (e) => {
+        const d = app.drag;
+        if (!d || d.pointerId !== e.pointerId) return;
+        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 8) {
+          d.moved = true;
+          if (!d.setup && app.selected !== d.from) {
+            const vs = viewState();
+            const board = app.pendingCapture ? app.pendingCapture.workBoard : vs.board;
+            const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
+            app.selected = d.from;
+            app.legalTargets = app.pendingCapture ? app.legalTargets : Core.legalForPiece(board, d.from, turn);
+            renderBoard();
+          }
+        }
+        if (d.moved) {
+          const wrap = pieceNodes.get(d.from);
+          const innerRect = $('#boardInner').getBoundingClientRect();
+          if (wrap && innerRect.width > 0) {
+            const touchOffset = e.pointerType === 'touch' ? 32 : 0;
+            const px = ((e.clientX - innerRect.left) / innerRect.width) * 800 - 50;
+            const py = ((e.clientY - innerRect.top - touchOffset) / innerRect.height) * 800 - 50;
+            wrap.classList.add('dragging');
+            wrap.style.transform = `translate3d(${px}%, ${py}%, 0)`;
+            wrap.querySelector('.piece')?.classList.add('lifted');
+          }
+        }
+      });
+
+      const endDrag = (e) => {
+        const d = app.drag;
+        if (!d || d.pointerId !== e.pointerId) return;
+        app.drag = null;
+        if (!d.moved) return;
+        app.suppressClickUntil = Date.now() + 260;
+        const touchOffset = e.pointerType === 'touch' ? 32 : 0;
+        const targetEl = document.elementFromPoint(e.clientX, e.clientY - touchOffset)?.closest?.('.sq.dark');
+        const toIdx = targetEl ? Number(targetEl.dataset.idx) : -1;
+
+        if (d.setup) {
+          if (toIdx >= 0 && toIdx !== d.from) {
+            app.board[toIdx] = app.board[d.from];
+            app.board[d.from] = 0;
+            playWoodSound('move');
+          }
+          renderBoard();
+          return;
+        }
+        if (toIdx >= 0 && toIdx !== d.from) {
+          const hit = app.legalTargets.find(t => t.to === toIdx);
+          if (hit) { executeStep(d.from, hit); return; }
+        }
+        renderBoard();
+      };
+      grid.addEventListener('pointerup', endDrag);
+      grid.addEventListener('pointercancel', endDrag);
+      grid.addEventListener('click', (e) => {
+        if (Date.now() < app.suppressClickUntil) return;
+        const sq = e.target.closest('.sq.dark');
+        if (sq) handleSquareTap(Number(sq.dataset.idx));
+      });
+    }
+
+    // ================= ANNOTATION POINTER (60FPS LASER & DRAWING) =================
+    function bindAnnotationPointer() {
+      const svg = $('#annoSvg');
+      const getPt = (e) => {
+        const r = svg.getBoundingClientRect();
+        return toCanonPt({
+          x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+          y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
+        });
+      };
+
+      const pushUndo = () => {
+        const k = nodeKey();
+        app.annoUndo[k] = app.annoUndo[k] || [];
+        app.annoUndo[k].push(JSON.parse(JSON.stringify(currentAnnotations())));
+        if (app.annoUndo[k].length > 30) app.annoUndo[k].shift();
+      };
+
+      svg.addEventListener('pointerdown', (e) => {
+        if (!app.coachMode.active || !isPrivileged() || app.coachTool === 'move') return;
+        e.preventDefault();
+        const pt = getPt(e);
+        const tool = app.coachTool;
+
+        if (tool === 'eraser') {
+          const aid = e.target.closest?.('[data-aid]')?.getAttribute('data-aid');
+          if (aid) {
+            pushUndo();
+            app.annotationSets[nodeKey()] = currentAnnotations().filter(a => a.id !== aid);
+            pushAnnotations();
+          }
+          return;
+        }
+        if (tool === 'highlight') {
+          pushUndo();
+          currentAnnotations().push({
+            id: 'a_' + Date.now().toString(36),
+            type: 'highlight',
+            color: app.coachColor,
+            row: Math.min(7, Math.floor(pt.y * 8)),
+            col: Math.min(7, Math.floor(pt.x * 8))
+          });
+          pushAnnotations();
+          return;
+        }
+        if (tool === 'text') {
+          app.inlineTextPos = pt;
+          const sp = toScreenPt(pt);
+          const box = $('#inlineTextBox');
+          box.style.left = (sp.x * 100) + '%';
+          box.style.top = (sp.y * 100) + '%';
+          box.classList.remove('hidden');
+          $('#inlineTextInput').value = '';
+          $('#inlineTextInput').focus();
+          return;
+        }
+        if (tool === 'laser') {
+          app.drawing = { type: 'laser' };
+          showLaser(pt);
+          if (app.room.online) wsSend({ type: 'ephemeral', kind: 'laser', data: pt });
+          try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
+        pushUndo();
+        app.drawing = { id: 'a_' + Date.now().toString(36), type: tool, color: app.coachColor, start: pt, cur: pt, points: [pt] };
+        renderDraftShape(app.drawing);
+        try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      svg.addEventListener('pointermove', (e) => {
+        const d = app.drawing;
+        if (!d) return;
+        const pt = getPt(e);
+        const now = Date.now();
+        if (d.type === 'laser') {
+          showLaser(pt);
+          if (app.room.online && now - lastLaserSent >= 32) {
+            lastLaserSent = now;
+            wsSend({ type: 'ephemeral', kind: 'laser', data: pt });
+          }
+          return;
+        }
+        d.cur = pt;
+        if (d.type === 'pen') d.points.push(pt);
+        renderDraftShape(d);
+        if (app.room.online && now - lastStrokeSent >= 45) {
+          lastStrokeSent = now;
+          wsSend({ type: 'ephemeral', kind: 'stroke', data: d });
+        }
+      });
+
+      const finishDraw = (e) => {
+        const d = app.drawing;
+        if (!d) return;
+        app.drawing = null;
+        if (d.type === 'laser') {
+          showLaser(null);
+          if (app.room.online) wsSend({ type: 'ephemeral', kind: 'laser', data: null });
+          return;
+        }
+        const pt = getPt(e);
+        let shape = null;
+        if (d.type === 'pen' && d.points.length > 1) {
+          shape = { id: d.id, type: 'pen', color: d.color, points: d.points };
+        } else if (d.type === 'arrow' && Math.hypot(pt.x - d.start.x, pt.y - d.start.y) > 0.02) {
+          shape = { id: d.id, type: 'arrow', color: d.color, x1: d.start.x, y1: d.start.y, x2: pt.x, y2: pt.y };
+        } else if (d.type === 'circle') {
+          const r = Math.max(0.03, Math.hypot(pt.x - d.start.x, pt.y - d.start.y));
+          shape = { id: d.id, type: 'circle', color: d.color, cx: d.start.x, cy: d.start.y, r };
+        }
+        $('#annoDraft').innerHTML = '';
+        if (app.room.online) wsSend({ type: 'ephemeral', kind: 'stroke', data: null });
+        if (shape) {
+          currentAnnotations().push(shape);
+          pushAnnotations();
+        }
+      };
+      svg.addEventListener('pointerup', finishDraw);
+      svg.addEventListener('pointercancel', finishDraw);
+
+      $('#inlineTextOk').onclick = () => {
+        const txt = $('#inlineTextInput').value.trim();
+        $('#inlineTextBox').classList.add('hidden');
+        if (!txt || !app.inlineTextPos) return;
+        pushUndo();
+        currentAnnotations().push({ id: 'a_' + Date.now().toString(36), type: 'text', color: app.coachColor, x: app.inlineTextPos.x, y: app.inlineTextPos.y, text: txt });
+        pushAnnotations();
+      };
+      $('#inlineTextCancel').onclick = () => $('#inlineTextBox').classList.add('hidden');
+      $('#inlineTextInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') $('#inlineTextOk').click();
+        if (e.key === 'Escape') $('#inlineTextCancel').click();
+      });
+    }
+
+    // ================= WEBSOCKET REAL-TIME ROOM =================
+    function wsSend(obj) {
+      if (app.room.ws && app.room.ws.readyState === WebSocket.OPEN) {
+        app.room.ws.send(JSON.stringify(obj));
+      }
+    }
+
+    function connectRoomWS() {
+      disconnectRoomWS(false);
+      if (!app.room.online || !app.room.code || !app.room.token) return;
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${location.host}/ws/${app.room.code}?token=${encodeURIComponent(app.room.token)}`;
+      const ws = new WebSocket(wsUrl);
+      app.room.ws = ws;
+
+      ws.onopen = () => {
+        wsSend({ type: 'ping', clientTime: Date.now() });
+        app.room.pingTimer = setInterval(() => wsSend({ type: 'ping', clientTime: Date.now() }), 15000);
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+        if (msg.type === 'pong') {
+          const rtt = Date.now() - (msg.clientTime || Date.now());
+          app.room.serverOffsetMs = (msg.serverNow + rtt / 2) - Date.now();
+          return;
+        }
+        if (msg.type === 'error') {
+          toast(msg.message || 'เกิดข้อผิดพลาด', 'err');
+          return;
+        }
+        if (msg.type === 'ephemeral') {
+          if (msg.kind === 'laser') showLaser(msg.data);
+          else if (msg.kind === 'stroke') renderDraftShape(msg.data);
+          else if (msg.kind === 'hop') playWoodSound('capture');
+          return;
+        }
+        if (msg.type === 'state' && msg.room) {
+          const prevBoard = app.board.slice();
+          const prevVersion = app.room.version;
+          applyServerRoom(msg.room);
+          if (msg.lastEvent === 'move' && Array.isArray(msg.movePath) && msg.room.version > prevVersion) {
+            animateMovePath(prevBoard, msg.movePath);
+          }
+          if (msg.lastEvent === 'clock_expired') {
+            toast(msg.result || 'หมดเวลา', 'err');
+          }
+        }
+      };
+
+      ws.onclose = (ev) => {
+        clearInterval(app.room.pingTimer);
+        if (ev.code === 4000) {
+          toast('คุณถูกนำออกจากห้อง', 'err');
+          leaveToHub();
+          return;
+        }
+        if (app.room.online) {
+          app.room.reconnectTimer = setTimeout(connectRoomWS, 1500);
+        }
+      };
+    }
+
+    function disconnectRoomWS(clearOnline = true) {
+      clearTimeout(app.room.reconnectTimer);
+      clearInterval(app.room.pingTimer);
+      if (app.room.ws) {
+        const old = app.room.ws;
+        app.room.ws = null;
+        try { old.onclose = null; old.close(); } catch (_) {}
+      }
+      if (clearOnline) app.room.online = false;
+    }
+
+    function applyServerRoom(r) {
+      app.room.version = r.version;
+      app.room.me = r.me;
+      app.room.seats = r.seats || { red: null, black: null };
+      app.room.participants = r.participants || [];
+      app.room.meetUrl = r.meetUrl || '';
+      app.room.joinPolicy = r.joinPolicy || 'choose';
+      app.room.sessionStarted = !!r.sessionStarted;
+      app.room.decision = r.decision || { offer: null };
+      app.room.clock = r.clock || { type: 'none' };
+
+      app.mode = r.mode || 'practice';
+      app.goal = r.goal || 'ฝึกอิสระ';
+      app.title = r.title || 'ห้องฝึกซ้อมออนไลน์';
+      app.notes = r.notes || '';
+      app.board = r.board.slice();
+      app.turn = r.turn;
+      app.lines = r.lines;
+      app.activeLineId = r.activeLineId;
+      app.pointer = r.pointer;
+      app.lastMove = r.lastMove;
+      app.status = r.status;
+      app.result = r.result || '';
+      app.annotationSets = r.annotationSets || {};
+      app.coachMode = r.coachMode || { active: false, lineId: r.activeLineId, pointer: r.pointer };
+      app.pendingCapture = null;
+      app.selected = null;
+      app.legalTargets = [];
+      renderAll();
+    }
+
+    async function createOnlineRoom({ mode = 'practice', clock = { type: 'none', baseSec: 0, incSec: 0 }, fromCurrentBoard = false } = {}) {
+      const hostName = ($('#hubNameInput')?.value || app.playerA || 'ผู้สร้างห้อง').trim();
+      try {
+        const body = { hostName, mode, clock, goal: app.goal, title: app.title };
+        if (fromCurrentBoard) {
+          body.board = app.board;
+          body.turn = app.turn;
+          body.lines = app.lines;
+          body.activeLineId = app.activeLineId;
+          body.pointer = app.pointer;
+          body.lastMove = app.lastMove;
+          body.annotationSets = app.annotationSets;
+        }
+        const resp = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.message || 'สร้างห้องไม่สำเร็จ');
+        app.room.online = true;
+        app.room.code = data.code;
+        app.room.token = data.token;
+        app.room.memberId = data.memberId;
+        app.manualFlip = false;
+        localStorage.setItem(RESUME_KEY, JSON.stringify({ code: data.code, token: data.token, memberId: data.memberId, name: hostName, at: Date.now() }));
+        applyServerRoom(data.room);
+        enterWorkspace();
+        connectRoomWS();
+        toast(`สร้างห้อง ${data.code} แล้ว`, 'ok');
+        openInviteModal();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function joinOnlineRoom(code, name, desiredRole = 'player') {
+      code = String(code || '').trim().toUpperCase();
+      if (!code) return toast('กรุณากรอกรหัสห้อง', 'err');
+      try {
+        const resp = await fetch(`/api/rooms/${encodeURIComponent(code)}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name || 'ผู้เข้าร่วม', desiredRole })
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.message || 'ไม่พบห้องนี้');
+        app.room.online = true;
+        app.room.code = data.code;
+        app.room.token = data.token;
+        app.room.memberId = data.memberId;
+        app.manualFlip = false;
+        localStorage.setItem(RESUME_KEY, JSON.stringify({ code: data.code, token: data.token, memberId: data.memberId, name, at: Date.now() }));
+        applyServerRoom(data.room);
+        closeModal();
+        enterWorkspace();
+        connectRoomWS();
+        toast(`เข้าร่วมห้อง ${data.code} แล้ว`, 'ok');
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    // ================= MODALS (INVITE / MEMBERS / MATCH / TXT / MORE) =================
+    function openMatchCreateModal() {
+      openModal(`
+        <div class="modal-head"><h3>⚔ สร้างห้องจำลองการแข่งขัน</h3><button class="btn btn-sm close-modal">×</button></div>
+        <label style="font-size:12px;">ชื่อผู้สร้างห้อง<input id="mHostName" class="input" value="${escapeHtml($('#hubNameInput').value || 'ผู้เล่น A')}" style="margin-top:4px;"></label>
+        <label style="font-size:12px;">รูปแบบเวลา (นาฬิกาฝั่งเซิร์ฟเวอร์)
+          <select id="mClockPreset" class="select" style="margin-top:4px;">
+            <option value="perMove:120:0">2 นาที / ตา</option>
+            <option value="perMove:60:0">1 นาที / ตา</option>
+            <option value="total:300:3">5 นาที + 3 วินาที/ตา (เวลารวม)</option>
+            <option value="total:600:5">10 นาที + 5 วินาที/ตา (เวลารวม)</option>
+            <option value="none:0:0">ไม่จับเวลา</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button class="btn close-modal">ยกเลิก</button>
+          <button id="mCreateGo" class="btn btn-primary">สร้างห้องแข่งขัน</button>
+        </div>
+      `);
+      $('#mCreateGo').onclick = () => {
+        const [type, baseSec, incSec] = $('#mClockPreset').value.split(':');
+        $('#hubNameInput').value = $('#mHostName').value.trim() || 'ผู้เล่น A';
+        closeModal();
+        createOnlineRoom({ mode: 'match', clock: { type, baseSec: Number(baseSec), incSec: Number(incSec) } });
+      };
+    }
+
+    function openInviteModal() {
+      const link = `${location.origin}/?room=${app.room.code}`;
+      openModal(`
+        <div class="modal-head"><h3>⌁ เชิญสมาชิกเข้าห้อง ${app.room.code}</h3><button class="btn btn-sm close-modal">×</button></div>
+        <p style="margin:0;font-size:13px;color:var(--text-2);">ส่งลิงก์หรือให้สแกน QR Code ด้านล่างเพื่อเข้าร่วมห้องทันที</p>
+        <input class="input" readonly value="${escapeHtml(link)}">
+        <div style="display:grid;place-items:center;padding:8px;background:#fff;border-radius:12px;width:fit-content;margin:0 auto;">
+          <canvas id="inviteQrCanvas" width="200" height="200"></canvas>
+        </div>
+        ${isPrivileged() ? `
+          <label style="font-size:12px;">ลิงก์ Google Meet ประจำห้อง (ซิงก์ให้ทุกคนกดเข้าได้)
+            <div style="display:flex;gap:6px;margin-top:4px;">
+              <input id="roomMeetInput" class="input" placeholder="https://meet.google.com/..." value="${escapeHtml(app.room.meetUrl)}">
+              <button id="saveRoomMeetBtn" class="btn btn-sm btn-live">บันทึก</button>
+            </div>
+          </label>
+        ` : ''}
+        <div class="modal-actions">
+          <button id="copyCodeBtn" class="btn">คัดลอกรหัส ${app.room.code}</button>
+          <button id="copyLinkBtn" class="btn btn-primary">คัดลอกลิงก์เชิญ</button>
+        </div>
+      `);
+      $('#copyCodeBtn').onclick = () => { navigator.clipboard?.writeText(app.room.code); toast('คัดลอกรหัสห้องแล้ว', 'ok'); };
+      $('#copyLinkBtn').onclick = () => { navigator.clipboard?.writeText(link); toast('คัดลอกลิงก์เชิญแล้ว', 'ok'); };
+      if ($('#saveRoomMeetBtn')) {
+        $('#saveRoomMeetBtn').onclick = () => {
+          wsSend({ type: 'seat_action', action: 'set_meet', meetUrl: $('#roomMeetInput').value.trim() });
+          toast('อัปเดตลิงก์ Google Meet ให้ทั้งห้องแล้ว', 'ok');
+        };
+      }
+      try {
+        renderQrToCanvas($('#inviteQrCanvas'), link, 210);
+      } catch (err) {
+        console.error('QR render error:', err);
+      }
+    }
+
+    function openMembersModal() {
+      const host = isHost();
+      const rows = app.room.participants.map(p => {
+        const badge = p.isHost ? 'Host' : (p.role === 'coach' ? 'Coach' : (p.seat === 'red' ? 'ผู้เล่น A' : p.seat === 'black' ? 'ผู้เล่น B' : 'ผู้ชม'));
+        return `<div class="member-row">
+          <div>
+            <b>${escapeHtml(p.name)}</b> <span style="font-size:11px;color:${p.online ? '#46d493' : 'var(--text-muted)'};">● ${p.online ? 'ออนไลน์' : 'ออฟไลน์'}</span>
+            <div style="font-size:11px;color:var(--text-muted);">${badge}</div>
+          </div>
+          ${host ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="btn btn-sm" data-mseat="red" data-mid="${p.memberId}">ฝ่าย A</button>
+            <button class="btn btn-sm" data-mseat="black" data-mid="${p.memberId}">ฝ่าย B</button>
+            ${p.isHost ? '' : `<button class="btn btn-sm" data-mrole="coach" data-mid="${p.memberId}">Coach</button>
+            <button class="btn btn-sm" data-mrole="observer" data-mid="${p.memberId}">ผู้ชม</button>
+            <button class="btn btn-danger btn-sm" data-mkick="${p.memberId}">นำออก</button>`}
+          </div>` : ''}
+        </div>`;
+      }).join('');
+
+      openModal(`
+        <div class="modal-head"><h3>👥 สมาชิกในห้อง (${app.room.participants.length} คน)</h3><button class="btn btn-sm close-modal">×</button></div>
+        <div style="display:grid;gap:8px;">${rows}</div>
+        ${host ? `
+          <div class="modal-actions" style="justify-content:space-between;">
+            <button id="swapSeatsBtn" class="btn btn-sm">⇅ สลับฝ่าย A / B</button>
+            <button id="togglePolicyBtn" class="btn btn-sm">${app.room.joinPolicy === 'observer-only' ? '🔒 รับคนใหม่เป็นผู้ชมเท่านั้น' : '🔓 เปิดเลือกผู้เล่น/ผู้ชม'}</button>
+          </div>
+        ` : ''}
+      `);
+      if (host) {
+        $$('[data-mseat]').forEach(b => b.onclick = () => { wsSend({ type: 'seat_action', action: 'assign_seat', targetMemberId: b.dataset.mid, seat: b.dataset.mseat }); closeModal(); });
+        $$('[data-mrole]').forEach(b => b.onclick = () => { wsSend({ type: 'seat_action', action: 'set_role', targetMemberId: b.dataset.mid, role: b.dataset.mrole }); closeModal(); });
+        $$('[data-mkick]').forEach(b => b.onclick = () => { wsSend({ type: 'seat_action', action: 'remove_member', targetMemberId: b.dataset.mkick }); closeModal(); });
+        $('#swapSeatsBtn').onclick = () => { wsSend({ type: 'seat_action', action: 'swap_seats' }); closeModal(); };
+        $('#togglePolicyBtn').onclick = () => {
+          wsSend({ type: 'seat_action', action: 'set_policy', policy: app.room.joinPolicy === 'observer-only' ? 'choose' : 'observer-only' });
+          closeModal();
+        };
+      }
+    }
+
+    function openTxtModal(initialTab = 'export') {
+      const txtContent = Core.serializeTxtV2({
+        title: app.title,
+        playerA: app.room.online ? (app.room.seats.red?.name || 'ผู้เล่น A') : app.playerA,
+        playerB: app.room.online ? (app.room.seats.black?.name || 'ผู้เล่น B') : app.playerB,
+        goal: app.goal,
+        result: app.result,
+        notes: app.notes,
+        lines: app.lines,
+        annotationSets: app.annotationSets
+      });
+
+      openModal(`
+        <div class="modal-head"><h3>▣ บันทึก / แชร์เกม (TXT v2.0)</h3><button class="btn btn-sm close-modal">×</button></div>
+        <div class="tab-strip">
+          <button id="tabExpBtn" class="btn btn-sm ${initialTab === 'export' ? 'btn-coach' : ''}">ส่งออก / คัดลอก</button>
+          <button id="tabImpBtn" class="btn btn-sm ${initialTab === 'import' ? 'btn-coach' : ''}">นำเข้า / วางข้อความ</button>
+        </div>
+        <div id="paneExport" class="${initialTab === 'export' ? '' : 'hidden'}" style="display:grid;gap:8px;">
+          <input id="txtTitleIn" class="input" value="${escapeHtml(app.title)}" placeholder="ชื่อการฝึก">
+          <textarea id="txtOutBox" class="textarea" rows="10" readonly style="font-family:monospace;font-size:12px;">${escapeHtml(txtContent)}</textarea>
+          <div class="modal-actions">
+            <button id="copyTxtBtn" class="btn btn-coach">📋 คัดลอกส่ง LINE</button>
+            <button id="dlTxtBtn" class="btn btn-primary">⇩ ดาวน์โหลด .txt</button>
+          </div>
+        </div>
+        <div id="paneImport" class="${initialTab === 'import' ? '' : 'hidden'}" style="display:grid;gap:8px;">
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">วางข้อความ TXT v2.0, TXT v1.0 เดิม หรือลำดับตาเดิน (เช่น 1. 25-21 8-12)</p>
+          <textarea id="txtInBox" class="textarea" rows="9" placeholder="วางข้อความที่นี่..."></textarea>
+          <div class="modal-actions" style="justify-content:space-between;">
+            <label class="btn btn-sm">📂 เลือกไฟล์ .txt<input id="txtFileIn" type="file" accept=".txt,text/plain" hidden></label>
+            <button id="importGoBtn" class="btn btn-live">▶ เปิดบนกระดาน</button>
+          </div>
+        </div>
+      `);
+
+      const switchT = (t) => {
+        $('#paneExport').classList.toggle('hidden', t !== 'export');
+        $('#paneImport').classList.toggle('hidden', t !== 'import');
+        $('#tabExpBtn').classList.toggle('btn-coach', t === 'export');
+        $('#tabImpBtn').classList.toggle('btn-coach', t === 'import');
+      };
+      $('#tabExpBtn').onclick = () => switchT('export');
+      $('#tabImpBtn').onclick = () => switchT('import');
+      $('#txtTitleIn').oninput = () => {
+        app.title = $('#txtTitleIn').value.trim() || 'การฝึกซ้อมหมากฮอสไทย';
+        $('#txtOutBox').value = Core.serializeTxtV2({
+          title: app.title, playerA: app.playerA, playerB: app.playerB,
+          goal: app.goal, result: app.result, notes: app.notes,
+          lines: app.lines, annotationSets: app.annotationSets
+        });
+      };
+      $('#copyTxtBtn').onclick = () => { navigator.clipboard?.writeText($('#txtOutBox').value); toast('คัดลอก TXT v2.0 แล้ว พร้อมส่งในแชท', 'ok'); };
+      $('#dlTxtBtn').onclick = () => {
+        const blob = new Blob(['\uFEFF' + $('#txtOutBox').value], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `mahos_${new Date().toISOString().slice(0, 10)}.txt`;
+        a.click();
+        toast('ดาวน์โหลดไฟล์ TXT v2.0 แล้ว', 'ok');
+      };
+      $('#txtFileIn').onchange = async (e) => {
+        const file = e.target.files[0];
+        if (file) $('#txtInBox').value = await file.text();
+      };
+      $('#importGoBtn').onclick = () => {
+        try {
+          const parsed = Core.parseTrainingText($('#txtInBox').value);
+          loadParsedSession(parsed);
+          closeModal();
+          enterWorkspace();
+          toast(`นำเข้าบันทึกเกม (${parsed.format}) เรียบร้อย`, 'ok');
+        } catch (err) {
+          toast('นำเข้าไม่สำเร็จ: ' + err.message, 'err');
+        }
+      };
+    }
+
+    function loadParsedSession(parsed) {
+      const main = parsed.lines.main;
+      const lastPtr = main.moves.length - 1;
+      const board = lastPtr >= 0 ? main.moves[lastPtr].afterBoard.slice() : main.baseBoard.slice();
+      const turn = lastPtr >= 0 ? main.moves[lastPtr].turnAfter : main.baseTurn;
+      if (app.room.online && isPrivileged()) {
+        wsSend({
+          type: 'reset_board',
+          board, turn,
+          lines: parsed.lines,
+          activeLineId: 'main',
+          pointer: lastPtr,
+          annotationSets: parsed.annotationSets || {},
+          title: parsed.title,
+          notes: parsed.notes
+        });
+        return;
+      }
+      app.title = parsed.title;
+      app.playerA = parsed.playerA;
+      app.playerB = parsed.playerB;
+      app.goal = parsed.goal;
+      app.result = parsed.result || '';
+      app.status = parsed.result ? 'finished' : 'playing';
+      app.notes = parsed.notes || '';
+      app.lines = parsed.lines;
+      app.activeLineId = 'main';
+      app.pointer = lastPtr;
+      app.board = board;
+      app.turn = turn;
+      app.lastMove = lastPtr >= 0 ? { from: main.moves[lastPtr].path[Math.max(0, main.moves[lastPtr].path.length - 2)], to: main.moves[lastPtr].path[main.moves[lastPtr].path.length - 1] } : null;
+      app.annotationSets = parsed.annotationSets || {};
+      app.coachMode = { active: false, lineId: 'main', pointer: lastPtr };
+      renderAll();
+    }
+
+    function openMoreModal() {
+      openModal(`
+        <div class="modal-head"><h3>⋮ เครื่องมือและการตั้งค่า</h3><button class="btn btn-sm close-modal">×</button></div>
+        <div style="display:grid;gap:8px;">
+          ${!app.room.online ? `<button id="mGoOnline" class="btn btn-live">🌐 เปิดกระดานนี้เป็นห้องออนไลน์</button>` : ''}
+          ${app.room.online ? `<button id="mInvite" class="btn">⌁ เชิญสมาชิก / QR Code / Google Meet</button>` : ''}
+          ${app.room.online ? `<button id="mMembers" class="btn">👥 จัดการสมาชิกในห้อง (${app.room.participants.length})</button>` : ''}
+          ${isPrivileged() ? `<button id="mSetup" class="btn">⚙ ตั้งกระดาน / โจทย์ฝึก (Smart Setup)</button>` : ''}
+          <button id="mHints" class="btn">◎ ตัวช่วยทางเดิน (Move Hints): ${app.moveHints ? 'เปิดอยู่' : 'ปิดอยู่'}</button>
+          <button id="mFocus" class="btn">⚡ โหมดประหยัดเอฟเฟกต์ (Match Focus): ${app.matchFocus ? 'เปิด' : 'ปิด'}</button>
+          <button id="mTheme" class="btn">${app.theme === 'daylight' ? '🌙 สลับเป็น Studio Dark' : '☀ สลับเป็น Daylight Paper'}</button>
+          <label style="font-size:12px;">ชุดสีตัวหมาก
+            <select id="mPalette" class="select" style="margin-top:4px;">
+              <option value="pearl">ขาวมุก (แดง/ขาวมุก)</option>
+              <option value="classic">คลาสสิก (แดง/กราไฟต์)</option>
+              <option value="blue">คราม (น้ำเงิน/ครีม)</option>
+              <option value="green">มรกต (เขียว/ครีม)</option>
+            </select>
+          </label>
+        </div>
+      `);
+      $('#mPalette').value = app.palette;
+      $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_palette', app.palette); applyThemeAndPalette(); };
+      if ($('#mGoOnline')) $('#mGoOnline').onclick = () => { closeModal(); createOnlineRoom({ mode: 'practice', fromCurrentBoard: true }); };
+      if ($('#mInvite')) $('#mInvite').onclick = () => { closeModal(); openInviteModal(); };
+      if ($('#mMembers')) $('#mMembers').onclick = () => { closeModal(); openMembersModal(); };
+      if ($('#mSetup')) $('#mSetup').onclick = () => { closeModal(); toggleSetupMode(); };
+      $('#mHints').onclick = () => {
+        if (app.mode === 'match') return toast('โหมดแข่งขันปิด Move Hints', 'err');
+        app.moveHints = !app.moveHints; closeModal(); renderBoard(); toast(app.moveHints ? 'เปิด Move Hints แล้ว' : 'ปิด Move Hints แล้ว');
+      };
+      $('#mFocus').onclick = () => { app.matchFocus = !app.matchFocus; applyThemeAndPalette(); closeModal(); };
+      $('#mTheme').onclick = () => { toggleTheme(); closeModal(); };
+    }
+
+    // ================= GAME DECISIONS (3 SEPARATE BUTTONS) =================
+    function confirmNewGame() {
+      if (!isPrivileged()) return toast('เฉพาะ Host/Coach เท่านั้นที่เริ่มเกมใหม่ได้', 'err');
+      openModal(`
+        <div class="modal-head"><h3>⟳ เริ่มเกมใหม่</h3><button class="btn btn-sm close-modal">×</button></div>
+        <p style="margin:0;font-size:13px;color:var(--text-2);">ล้างกระดานและประวัติการเดินทั้งหมด เพื่อเริ่มเกมใหม่จากตำแหน่งมาตรฐาน 8 ต่อ 8 หรือไม่?</p>
+        <div class="modal-actions">
+          <button class="btn close-modal">ยกเลิก</button>
+          <button id="confirmResetGo" class="btn btn-primary">ยืนยันเริ่มเกมใหม่</button>
+        </div>
+      `);
+      $('#confirmResetGo').onclick = () => {
+        closeModal();
+        if (app.room.online) {
+          wsSend({ type: 'reset_board', board: Core.initialBoard(), turn: 'red' });
+        } else {
+          app.board = Core.initialBoard();
+          app.turn = 'red';
+          app.lines = { main: Core.newLine('main', 'แนวหลัก', app.board, 'red') };
+          app.activeLineId = 'main';
+          app.pointer = -1;
+          app.lastMove = null;
+          app.status = 'playing';
+          app.result = '';
+          app.annotationSets = {};
+          app.coachMode = { active: false, lineId: 'main', pointer: -1 };
+          app.setupMode = false;
+          renderAll();
+        }
+        toast('เริ่มเกมใหม่เรียบร้อย', 'ok');
+      };
+    }
+
+    function confirmDraw() {
+      if (app.status !== 'playing') return;
+      if (app.room.online) {
+        openModal(`
+          <div class="modal-head"><h3>½ ส่งคำขอเสมอ</h3><button class="btn btn-sm close-modal">×</button></div>
+          <p style="margin:0;font-size:13px;color:var(--text-2);">ระบบจะส่งคำขอเสมอไปให้อีกฝ่ายกดยอมรับหรือปฏิเสธ</p>
+          <div class="modal-actions">
+            <button class="btn close-modal">ยกเลิก</button>
+            <button id="sendDrawGo" class="btn btn-coach">ส่งคำขอเสมอ</button>
+          </div>
+        `);
+        $('#sendDrawGo').onclick = () => { closeModal(); wsSend({ type: 'decision', kind: 'offer-draw' }); };
+        return;
+      }
+      openModal(`
+        <div class="modal-head"><h3>½ บันทึกผลเสมอ</h3><button class="btn btn-sm close-modal">×</button></div>
+        <p style="margin:0;font-size:13px;color:var(--text-2);">ยืนยันจบเกมด้วยผล "เสมอโดยตกลงกัน" หรือไม่?</p>
+        <div class="modal-actions">
+          <button class="btn close-modal">ยกเลิก</button>
+          <button id="offDrawGo" class="btn btn-coach">ยืนยันเสมอ</button>
+        </div>
+      `);
+      $('#offDrawGo').onclick = () => {
+        closeModal();
+        app.status = 'finished';
+        app.result = 'เสมอโดยตกลงกัน';
+        renderAll();
+        toast('บันทึกผลเสมอแล้ว', 'ok');
+      };
+    }
+
+    function confirmResign() {
+      if (app.status !== 'playing') return;
+      const defaultSide = app.room.online && app.room.me?.seat ? app.room.me.seat : app.turn;
+      const canChooseSide = !app.room.online || (isPrivileged() && app.mode === 'practice');
+      openModal(`
+        <div class="modal-head"><h3>⚑ ยืนยันยอมแพ้</h3><button class="btn btn-sm close-modal">×</button></div>
+        ${canChooseSide ? `
+          <label style="font-size:12px;">เลือกฝ่ายที่ยอมแพ้
+            <select id="resignSideSel" class="select" style="margin-top:4px;">
+              <option value="red" ${defaultSide === 'red' ? 'selected' : ''}>ฝ่าย A ยอมแพ้ (ฝ่าย B ชนะ)</option>
+              <option value="black" ${defaultSide === 'black' ? 'selected' : ''}>ฝ่าย B ยอมแพ้ (ฝ่าย A ชนะ)</option>
+            </select>
+          </label>
+        ` : `<p style="margin:0;font-size:13px;color:var(--text-2);">ยืนยันยอมแพ้? เกมจะจบทันทีและบันทึกผลให้อีกฝ่ายชนะ</p>`}
+        <div class="modal-actions">
+          <button class="btn close-modal">ยกเลิก</button>
+          <button id="confirmResignGo" class="btn btn-danger">ยืนยันยอมแพ้</button>
+        </div>
+      `);
+      $('#confirmResignGo').onclick = () => {
+        const side = $('#resignSideSel') ? $('#resignSideSel').value : defaultSide;
+        closeModal();
+        if (app.room.online) {
+          wsSend({ type: 'decision', kind: 'resign', side });
+        } else {
+          app.status = 'finished';
+          app.result = side === 'red' ? 'ฝ่าย B ชนะ (ฝ่าย A ยอมแพ้)' : 'ฝ่าย A ชนะ (ฝ่าย B ยอมแพ้)';
+          renderAll();
+          toast(app.result, 'ok');
+        }
+      };
+    }
+
+    // ================= NAVIGATION & CONTROLS =================
+    function enterWorkspace() {
+      app.screen = 'game';
+      $('#hubScreen').classList.add('hidden');
+      $('#gameScreen').classList.remove('hidden');
+      renderAll();
+      requestAnimationFrame(updateBoardSize);
+    }
+
+    function leaveToHub() {
+      disconnectRoomWS(true);
+      document.body.classList.remove('mobile-history-open', 'coach-mode', 'coach-drawing');
+      app.screen = 'hub';
+      $('#gameScreen').classList.add('hidden');
+      $('#hubScreen').classList.remove('hidden');
+      checkResumeCard();
+    }
+
+    function toggleTheme() {
+      app.theme = app.theme === 'daylight' ? 'dark' : 'daylight';
+      localStorage.setItem('ntmto_theme', app.theme);
+      applyThemeAndPalette();
+    }
+
+    function toggleSound() {
+      app.soundOn = !app.soundOn;
+      localStorage.setItem('ntmto_sound', app.soundOn ? 'on' : 'off');
+      applyThemeAndPalette();
+      if (app.soundOn) playWoodSound('move');
+    }
+
+    function toggleCoachMode() {
+      if (!isPrivileged()) return;
+      if (app.mode === 'match' && app.status === 'playing') return toast('ไม่อนุญาตเปิดโหมดสอนระหว่างการแข่งขัน', 'err');
+      const next = !app.coachMode.active;
+      if (app.room.online) {
+        wsSend({ type: 'toggle_coach', active: next });
+      } else {
+        app.coachMode = { active: next, lineId: app.activeLineId, pointer: app.pointer };
+        app.coachTool = 'move';
+        app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+        renderAll();
+      }
+    }
+
+    function toggleSetupMode() {
+      if (!isPrivileged()) return;
+      app.setupMode = !app.setupMode;
+      if (app.setupMode) {
+        app.coachMode.active = false;
+        app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+        $('#setupTurnSelect').value = app.turn;
+      }
+      renderAll();
+    }
+
+    function checkResumeCard() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
+        if (saved && Date.now() - saved.at < 12 * 3600 * 1000) {
+          $('#hubResumeBar').classList.remove('hidden');
+          $('#hubResumeText').textContent = `ห้อง ${saved.code} (${saved.name || ''})`;
+          return;
+        }
+      } catch (_) {}
+      $('#hubResumeBar').classList.add('hidden');
+    }
+
+    async function openDirectJoinDialog(code) {
+      try {
+        const resp = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.message || 'ไม่พบห้องนี้');
+        const l = data.lobby;
+        const canPlay = l.playerSlots > 0 && l.joinPolicy !== 'observer-only';
+        openModal(`
+          <div class="modal-head"><h3>🔗 เข้าร่วมห้อง ${escapeHtml(l.code)}</h3><button class="btn btn-sm close-modal">×</button></div>
+          <div style="font-size:13px;color:var(--text-2);background:var(--bg-chip);padding:10px;border-radius:10px;">
+            <div>Host: <b>${escapeHtml(l.hostName)}</b> • โหมด: <b>${l.mode === 'match' ? 'แข่งขัน' : 'ฝึกสอน'}</b></div>
+            <div style="margin-top:4px;">ฝ่าย A: <b>${escapeHtml(l.seats.red?.name || 'ว่าง')}</b> | ฝ่าย B: <b>${escapeHtml(l.seats.black?.name || 'ว่าง')}</b> | ผู้ชม: ${l.observerCount}</div>
+          </div>
+          <label style="font-size:12px;">ชื่อของคุณ<input id="djName" class="input" value="${escapeHtml($('#hubNameInput').value || 'ผู้เล่น')}" style="margin-top:4px;"></label>
+          <div style="display:flex;gap:10px;">
+            <label style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;display:flex;gap:8px;align-items:center;">
+              <input type="radio" name="djRole" value="player" ${canPlay ? 'checked' : 'disabled'}> <span><b>ผู้เล่น</b></span>
+            </label>
+            <label style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;display:flex;gap:8px;align-items:center;">
+              <input type="radio" name="djRole" value="observer" ${canPlay ? '' : 'checked'}> <span><b>ผู้ชม</b></span>
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn close-modal">ยกเลิก</button>
+            <button id="djGo" class="btn btn-live">เข้าร่วมห้อง</button>
+          </div>
+        `);
+        $('#djGo').onclick = () => {
+          const name = $('#djName').value.trim() || 'ผู้เข้าร่วม';
+          const role = document.querySelector('input[name="djRole"]:checked')?.value || 'observer';
+          joinOnlineRoom(code, name, role);
+        };
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    // ================= BIND ALL EVENTS & BOOT =================
+    function bindEvents() {
+      // Hub events
+      $('#hubThemeBtn').onclick = toggleTheme;
+      $('#themeTopBtn').onclick = toggleTheme;
+      $('#hubSoundBtn').onclick = toggleSound;
+      $('#soundTopBtn').onclick = toggleSound;
+      $('#paletteSelect').onchange = () => { app.palette = $('#paletteSelect').value; localStorage.setItem('ntmto_palette', app.palette); applyThemeAndPalette(); };
+
+      $('#hubStartPracticeBtn').onclick = () => {
+        app.room.online = false;
+        app.mode = 'practice';
+        app.setupMode = false;
+        app.playerA = $('#hubNameInput').value.trim() || 'ผู้เล่น A';
+        enterWorkspace();
+      };
+      $('#hubCreateOnlineBtn').onclick = () => createOnlineRoom({ mode: 'practice' });
+      $('#hubMatchBtn').onclick = openMatchCreateModal;
+      $('#hubSetupBtn').onclick = () => {
+        app.room.online = false;
+        app.mode = 'practice';
+        app.setupMode = true;
+        enterWorkspace();
+      };
+      $('#hubImportBtn').onclick = () => openTxtModal('import');
+      $('#hubJoinBtn').onclick = () => joinOnlineRoom($('#hubCodeInput').value, $('#hubNameInput').value, $('#hubJoinObserver').checked ? 'observer' : 'player');
+      $('#hubCodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#hubJoinBtn').click(); });
+
+      $('#hubResumeBtn').onclick = () => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
+          if (!saved) return;
+          app.room.online = true;
+          app.room.code = saved.code;
+          app.room.token = saved.token;
+          app.room.memberId = saved.memberId;
+          enterWorkspace();
+          connectRoomWS();
+        } catch (_) {}
+      };
+      $('#hubForgetBtn').onclick = () => { localStorage.removeItem(RESUME_KEY); checkResumeCard(); };
+
+      // Topbar events
+      $('#backHubBtn').onclick = leaveToHub;
+      $('#goOnlineBtn').onclick = () => createOnlineRoom({ mode: 'practice', fromCurrentBoard: true });
+      $('#inviteBtn').onclick = openInviteModal;
+      $('#membersBtn').onclick = openMembersModal;
+      $('#meetBtn').onclick = () => {
+        if (app.room.meetUrl) window.open(app.room.meetUrl, '_blank');
+        else openInviteModal();
+      };
+      $('#setupTopBtn').onclick = toggleSetupMode;
+      $('#txtTopBtn').onclick = () => openTxtModal('export');
+      $('#moreTopBtn').onclick = openMoreModal;
+
+      // Coach mode & drawing tools
+      $('#coachToggleBtn').onclick = toggleCoachMode;
+      $('#mobCoachBtn').onclick = toggleCoachMode;
+      $$('[data-ctool]').forEach(b => b.onclick = () => {
+        app.coachTool = b.dataset.ctool;
+        $$('[data-ctool]').forEach(x => x.classList.toggle('active', x === b));
+        renderAll();
+      });
+      $$('[data-ccolor]').forEach(b => b.onclick = () => {
+        app.coachColor = b.dataset.ccolor;
+        $$('[data-ccolor]').forEach(x => x.classList.toggle('active', x === b));
+      });
+      $('#annoUndoBtn').onclick = () => {
+        const k = nodeKey();
+        if (app.annoUndo[k]?.length) {
+          app.annotationSets[k] = app.annoUndo[k].pop();
+          pushAnnotations();
+        }
+      };
+      $('#annoClearBtn').onclick = () => {
+        app.annotationSets[nodeKey()] = [];
+        pushAnnotations();
+      };
+
+      // Setup tools
+      $$('[data-stool]').forEach(b => b.onclick = () => {
+        app.setupTool = b.dataset.stool;
+        $$('[data-stool]').forEach(x => x.classList.toggle('active', x === b));
+      });
+      $('#setupClearBtn').onclick = () => { app.board = Array(32).fill(0); renderBoard(); };
+      $('#setupDoneBtn').onclick = () => {
+        const turn = $('#setupTurnSelect').value;
+        app.setupMode = false;
+        if (app.room.online) {
+          wsSend({ type: 'reset_board', board: app.board.slice(), turn });
+        } else {
+          app.turn = turn;
+          app.lines = { main: Core.newLine('main', 'แนวหลัก', app.board, turn) };
+          app.activeLineId = 'main';
+          app.pointer = -1;
+          app.lastMove = null;
+          app.status = 'playing';
+          app.result = '';
+          renderAll();
+        }
+        toast('ตั้งตำแหน่งหมากเรียบร้อย', 'ok');
+      };
+
+      // Board controls & 3 Separate Game Decision Buttons
+      const doUndo = () => {
+        if (app.pendingCapture) { app.pendingCapture = null; app.selected = null; app.legalTargets = []; renderBoard(); return; }
+        if (app.room.online) wsSend({ type: 'undo' });
+        else jumpHistoryStep(-1);
+      };
+      const doFlip = () => { app.manualFlip = true; app.flipped = !app.flipped; renderAll(); };
+      $('#undoBtn').onclick = doUndo;
+      $('#mobUndoBtn').onclick = doUndo;
+      $('#flipBtn').onclick = doFlip;
+      $('#mobFlipBtn').onclick = doFlip;
+      $('#mobHistoryBtn').onclick = () => {
+        document.body.classList.toggle('mobile-history-open');
+        $('#closeMobileHistoryBtn').classList.toggle('hidden', !document.body.classList.contains('mobile-history-open'));
+      };
+      $('#closeMobileHistoryBtn').onclick = () => {
+        document.body.classList.remove('mobile-history-open');
+        $('#closeMobileHistoryBtn').classList.add('hidden');
+      };
+
+      $('#deskNewGameBtn').onclick = confirmNewGame;
+      $('#mobNewGameBtn').onclick = confirmNewGame;
+      $('#bannerResetBtn').onclick = confirmNewGame;
+      $('#bannerTxtBtn').onclick = () => openTxtModal('export');
+      $('#deskDrawBtn').onclick = confirmDraw;
+      $('#mobDrawBtn').onclick = confirmDraw;
+      $('#deskResignBtn').onclick = confirmResign;
+      $('#mobResignBtn').onclick = confirmResign;
+
+      // Online Draw Responses & Match Ready
+      $('#acceptDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'accept-draw' });
+      $('#declineDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'decline-draw' });
+      $('#withdrawDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'withdraw-draw' });
+      $('#readyMatchBtn').onclick = () => wsSend({ type: 'seat_action', action: 'ready' });
+      $('#startMatchBtn').onclick = () => wsSend({ type: 'seat_action', action: 'start_match' });
+
+      // Replay Controls
+      $('#navStartBtn').onclick = () => jumpHistoryIndex(0);
+      $('#navPrevBtn').onclick = () => jumpHistoryStep(-1);
+      $('#navNextBtn').onclick = () => jumpHistoryStep(1);
+      $('#navEndBtn').onclick = () => jumpHistoryIndex(Core.buildHistoryPath(app.lines, viewLineId()).length);
+      $('#historySlider').oninput = (e) => jumpHistoryIndex(Number(e.target.value));
+      $('#navPlayBtn').onclick = () => {
+        if (app.replayTimer) {
+          clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').textContent = '▶'; return;
+        }
+        const path = Core.buildHistoryPath(app.lines, viewLineId());
+        if (!path.length) return;
+        if (Number($('#historySlider').value) >= path.length) jumpHistoryIndex(0);
+        $('#navPlayBtn').textContent = 'Ⅱ';
+        app.replayTimer = setInterval(() => {
+          const cur = Number($('#historySlider').value);
+          if (cur >= path.length) {
+            clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').textContent = '▶'; return;
+          }
+          jumpHistoryIndex(cur + 1);
+        }, 780);
+      };
+
+      // Move comment & badge editor
+      const saveMeta = (badgeVal) => {
+        const lid = viewLineId(), ptr = viewPointer();
+        const m = app.lines[lid]?.moves[ptr];
+        if (!m) return;
+        if (badgeVal !== undefined) m.badge = m.badge === badgeVal ? '' : badgeVal;
+        m.comment = $('#moveCommentInput').value.trim();
+        renderHistory();
+        if (app.room.online && isPrivileged()) {
+          wsSend({ type: 'move_meta', lineId: lid, pointer: ptr, comment: m.comment, badge: m.badge });
+        }
+        toast('บันทึกหมายเหตุตาเดินแล้ว', 'ok');
+      };
+      $('#saveMoveCommentBtn').onclick = () => saveMeta();
+      $$('.badge-opt').forEach(b => b.onclick = () => saveMeta(b.dataset.badge));
+
+      window.addEventListener('resize', updateBoardSize);
+      bindBoardPointer();
+      bindAnnotationPointer();
+    }
+
+    // Boot
+    buildBoardGrid();
+    applyThemeAndPalette();
+    bindEvents();
+    checkResumeCard();
+
+    // Auto-open room invite from URL (?room=XXXXXX)
+    const urlRoom = new URLSearchParams(location.search).get('room');
+    if (urlRoom) {
+      $('#hubCodeInput').value = urlRoom.toUpperCase();
+      setTimeout(() => openDirectJoinDialog(urlRoom.toUpperCase()), 120);
+    }
+  </script>
+</body>
+</html>
