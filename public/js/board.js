@@ -99,16 +99,43 @@ export function renderBoard(animateFrom = null, animateTo = null, dragDropPos = 
   }
 
   const layer = $('#pieceLayer');
-  layer.innerHTML = '';
-  pieceNodes.clear();
+  const activeIndices = new Set();
 
   for (let idx = 0; idx < 32; idx++) {
     const val = board[idx];
     if (!val) continue;
+    activeIndices.add(idx);
     const [sr, sc] = cellToScreenRC(idx);
-    const wrap = document.createElement('div');
-    wrap.className = 'piece-wrap';
-    wrap.dataset.idx = idx;
+    let wrap = pieceNodes.get(idx);
+    const isNew = !wrap;
+
+    if (isNew) {
+      wrap = document.createElement('div');
+      wrap.className = 'piece-wrap';
+      wrap.dataset.idx = idx;
+      const piece = document.createElement('div');
+      wrap.appendChild(piece);
+      layer.appendChild(wrap);
+      pieceNodes.set(idx, wrap);
+    }
+
+    wrap.classList.remove('dragging', 'settling');
+
+    const piece = wrap.firstElementChild;
+    const sideCls = Core.sideOf(val) === 'red' ? 'red' : 'black';
+    const kingNow = Core.isKing(val);
+    const hadKing = !!piece.querySelector('.king-ring');
+    piece.className = 'piece ' + sideCls +
+      (app.selected === idx ? ' lifted' : '') +
+      (forcedSet.has(idx) ? ' forced' : '');
+    if (kingNow && !hadKing) {
+      const kr = document.createElement('span');
+      kr.className = 'king-ring';
+      kr.textContent = 'H';
+      piece.appendChild(kr);
+    } else if (!kingNow && hadKing) {
+      piece.innerHTML = '';
+    }
 
     if (dragDropPos && animateTo === idx && !app.matchFocus) {
       wrap.classList.add('settling');
@@ -129,20 +156,13 @@ export function renderBoard(animateFrom = null, animateTo = null, dragDropPos = 
     } else {
       wrap.style.transform = `translate3d(${sc * 100}%, ${sr * 100}%, 0)`;
     }
+  }
 
-    const piece = document.createElement('div');
-    piece.className = 'piece ' + (Core.sideOf(val) === 'red' ? 'red' : 'black') +
-      (app.selected === idx ? ' lifted' : '') +
-      (forcedSet.has(idx) ? ' forced' : '');
-    if (Core.isKing(val)) {
-      const kr = document.createElement('span');
-      kr.className = 'king-ring';
-      kr.textContent = 'H';
-      piece.appendChild(kr);
+  for (const [prevIdx, prevWrap] of pieceNodes.entries()) {
+    if (!activeIndices.has(prevIdx)) {
+      prevWrap.remove();
+      pieceNodes.delete(prevIdx);
     }
-    wrap.appendChild(piece);
-    layer.appendChild(wrap);
-    pieceNodes.set(idx, wrap);
   }
 
   const redCnt = board.filter(p => Core.sideOf(p) === 'red').length;

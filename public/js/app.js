@@ -301,16 +301,22 @@ function selectLine(lineId) {
   navigateTo(lineId, line.moves.length - 1);
 }
 
+let navDebounceTimer = null;
 function navigateTo(lineId, pointer) {
   const line = app.lines[lineId];
   if (!line) return;
   const ptr = Math.max(-1, Math.min(line.moves.length - 1, pointer));
   if (app.room.online) {
     if (!isPrivileged()) return toast('เฉพาะ Host/Coach สามารถเลื่อนดูประวัติร่วมกันได้', 'err');
-    if (!app.coachMode.active) wsSend({ type: 'toggle_coach', active: true });
+    const needEnterCoach = !app.coachMode.active;
     app.coachMode = { active: true, lineId, pointer: ptr };
-    wsSend({ type: 'coach_navigate', lineId, pointer: ptr });
+    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
     renderAll();
+    clearTimeout(navDebounceTimer);
+    navDebounceTimer = setTimeout(() => {
+      if (needEnterCoach) wsSend({ type: 'toggle_coach', active: true });
+      wsSend({ type: 'coach_navigate', lineId, pointer: ptr });
+    }, 35);
   } else {
     if (app.coachMode.active) {
       app.coachMode = { active: true, lineId, pointer: ptr };
