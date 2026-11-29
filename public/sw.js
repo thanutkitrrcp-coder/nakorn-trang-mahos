@@ -1,5 +1,5 @@
-// NAKORN TRANG MAHOS — PWA Service Worker v5.4.0
-const CACHE_NAME = 'mahos-pwa-v5.4.0';
+// NAKORN TRANG MAHOS — PWA Service Worker v5.5.0
+const CACHE_NAME = 'mahos-pwa-v5.5.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',

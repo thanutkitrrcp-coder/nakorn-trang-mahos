@@ -3,37 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#061319">
+  <meta name="theme-color" content="#050c18">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Mahos Trang">
-  <title>NAKORN TRANG MAHOS TRAINING ONLINE v5.4.0</title>
+  <meta name="apple-mobile-web-app-title" content="นครตรัง หมากฮอส">
+  <title>นครตรัง หมากฮอส v5.5 นีโออารีน่า</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
+<body class="neo-arena">
+  <div class="arena-bg-layer" aria-hidden="true">
+    <div class="arena-spotlights"></div>
+    <div class="arena-grid"></div>
+    <div class="arena-glow-orb orb-cyan"></div>
+    <div class="arena-glow-orb orb-violet"></div>
+    <div class="arena-glow-orb orb-gold"></div>
+  </div>
 
-
-  <!-- ================= SCREEN 1: ZERO-FRICTION HUB ================= -->
+  <!-- ================= SCREEN 1: NEO-ARENA TITLE & LOBBY ================= -->
   <section id="hubScreen" class="hub-screen">
     <div class="hub-shell">
       <header class="hub-header">
         <div class="brand-row">
           <div class="brand-badge">♛</div>
           <div class="brand-text">
-            <small>NAKORN TRANG MAHOS</small>
-            <h1>TRAINING ONLINE <span style="color:var(--accent-coach);font-size:0.72em;">v5.4.0</span></h1>
+            <small>สนามยุทธวิธีหมากฮอสไทย</small>
+            <h1>นครตรัง หมากฮอส <span class="ver-tag">v5.5 นีโออารีน่า</span></h1>
           </div>
         </div>
         <div class="hub-header-actions">
           <button id="hubInstallBtn" class="btn btn-sm pwa-install-btn hidden">📲 ติดตั้งแอป</button>
-          <button id="hubThemeBtn" class="btn btn-sm">☀ Daylight</button>
-          <button id="hubSoundBtn" class="btn btn-sm">🔊 เสียงเปิด</button>
+          <button id="hubThemeBtn" class="btn btn-sm neo-chip-btn">☀ ธีมสว่าง</button>
+          <button id="hubSoundBtn" class="btn btn-sm neo-chip-btn">🔊 เสียงเปิด</button>
         </div>
       </header>
 
@@ -50,80 +56,95 @@
 
       <div class="hub-grid">
         <div class="hub-card hub-hero">
-          <span style="font-size:11px;letter-spacing:.12em;color:var(--accent-coach);font-weight:700;">REAL-TIME THAI CHECKERS CLASSROOM</span>
-          <h2>ฝึก • สอนสด • วิเคราะห์<br>ไร้ดีเลย์บนกระดานเดียว</h2>
-          <p>เข้ากระดานฝึกซ้อมได้ทันที หรือสร้างห้องออนไลน์ส่งลิงก์ให้นักกีฬาและผู้ชมเข้ามาดูสดๆ พร้อมโหมดสอนกรอบทอง วาดลูกศร/เลเซอร์ 60fps และบันทึกเกมแบบ TXT v2.0</p>
-          <div class="hub-cta-group">
-            <button id="hubStartPracticeBtn" class="btn btn-primary">▶ ฝึกซ้อม / สอนสด (เข้ากระดานทันที)</button>
-            <button id="hubCreateOnlineBtn" class="btn btn-coach">🌐 สร้างห้องสอนออนไลน์</button>
+          <div class="hero-kicker">ห้องเรียนหมากฮอสไทยเรียลไทม์</div>
+          <h2 class="hero-title">นครตรัง หมากฮอส</h2>
+          <div class="hero-edition"><span>v5.5 นีโออารีน่า</span></div>
+          <p class="hero-sub">ยินดีต้อนรับสู่สนามแข่งขันอัจฉริยะยุคใหม่ ฝึกซ้อม ถ่ายทอดสด และวิเคราะห์เกมหมากฮอสไทยแบบลื่นไหลไร้ดีเลย์</p>
+          <div class="hub-cta-stack">
+            <button id="hubStartPracticeBtn" class="btn neo-btn-neon-green">▶ เริ่มฝึกซ้อมทันที</button>
+            <button id="hubStartCoachBtn" class="btn neo-btn-neon-gold">✎ สอนสดบนกระดาน</button>
+            <button id="hubCreateOnlineBtn" class="btn neo-btn-neon-cyan">🌐 สร้างห้องออนไลน์</button>
           </div>
         </div>
 
-        <div class="hub-card">
-          <b style="font-size:15px;">🔗 เข้าร่วมห้องด้วยรหัส 6 หลัก</b>
-          <p style="margin:0;font-size:12px;color:var(--text-muted);">กรอกชื่อและรหัสห้องที่ได้รับจากโค้ชหรือเพื่อน เพื่อเข้าเป็นผู้เล่นหรือผู้ชม</p>
-          <input id="hubNameInput" class="input" maxlength="40" placeholder="ชื่อของคุณ (เช่น ครู / นักกีฬา A)" value="ผู้เล่น">
-          <div class="join-row">
-            <input id="hubCodeInput" class="input room-code-in" maxlength="8" placeholder="เช่น TR7K9M">
-            <button id="hubJoinBtn" class="btn btn-live">เข้าห้อง</button>
+        <div class="hub-card quick-join-card">
+          <div class="quick-join-head">
+            <span class="quick-join-title">เข้าร่วมห้องด่วน</span>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);">
-            <input id="hubJoinObserver" type="checkbox"> เข้าร่วมในฐานะผู้ชม (Observer)
+          <div class="quick-field">
+            <label for="hubNameInput" class="quick-label">ชื่อผู้เล่น</label>
+            <input id="hubNameInput" class="input quick-input" maxlength="40" placeholder="กรอกชื่อผู้เล่น" value="ผู้เล่น">
+          </div>
+          <div class="quick-field">
+            <label for="hubCodeInput" class="quick-label">รหัสห้อง 6 หลัก</label>
+            <input id="hubCodeInput" class="input room-code-in quick-code" maxlength="8" placeholder="เช่น TR7K9M">
+          </div>
+          <label class="quick-check">
+            <input id="hubJoinObserver" type="checkbox">
+            <span>เข้าชมอย่างเดียว</span>
           </label>
+          <button id="hubJoinBtn" class="btn neo-btn-join-mix quick-join-btn">เข้าห้อง</button>
         </div>
       </div>
 
       <div class="hub-subcards">
-        <button id="hubMatchBtn" class="hub-tile">
-          <span class="tile-ico">⚔</span>
+        <button id="hubMatchBtn" class="hub-tile tile-cyan">
           <b>จำลองการแข่งขัน (จับเวลา)</b>
-          <small>สร้างห้องแข่งจริงพร้อมนาฬิกาฝั่งเซิร์ฟเวอร์ (รายตา / เวลารวม+บวกเวลา) และระบบกดพร้อม</small>
         </button>
-        <button id="hubSetupBtn" class="hub-tile">
-          <span class="tile-ico">⚙</span>
+        <button id="hubSetupBtn" class="hub-tile tile-violet">
           <b>ตั้งกระดาน / โจทย์ฝึก</b>
-          <small>เข้าโหมด Smart Setup แตะวนและลากย้ายหมากเพื่อสร้างโจทย์ปลายกระดานทันที</small>
         </button>
-        <button id="hubImportBtn" class="hub-tile">
-          <span class="tile-ico">📂</span>
-          <b>นำเข้าบันทึกเกม (TXT v2.0 / v1.0)</b>
-          <small>วางข้อความเกมจาก LINE หรืออัปโหลดไฟล์ .txt เพื่อเปิดวิเคราะห์บนกระดาน</small>
+        <button id="hubImportBtn" class="hub-tile tile-gold">
+          <b>นำเข้าบันทึกเกม</b>
         </button>
       </div>
     </div>
+  <div class="maker-credit">
+    <span>ครูถนัดกิจ สุภารัตน์</span>
+    <span>โรงเรียนเทศบาล2(วัดกะพังสุรินทร์) เทศบาลนครตรัง</span>
+  </div>
   </section>
 
-  <!-- ================= SCREEN 2: WORKSPACE ================= -->
+
+  <!-- ================= SCREEN 2: NEO-ARENA TRAINING ROOM ================= -->
   <section id="gameScreen" class="game-screen hidden">
-    <header class="topbar">
+    <header class="topbar neo-topbar">
       <div class="topbar-left">
-        <button id="backHubBtn" class="btn btn-sm" title="กลับหน้าแรก">←<span class="btn-label-long"> ออก</span></button>
-        <span id="roomPill" class="status-pill offline"><i class="dot"></i><span id="roomPillText">ออฟไลน์</span></span>
-        <span id="statePill" class="status-pill live"><i class="dot"></i><span id="statePillText">โหมดเล่นจริง</span></span>
+        <button id="backHubBtn" class="btn btn-sm neo-icon-pill" title="กลับหน้าล็อบบี้" aria-label="กลับหน้าล็อบบี้">⌂<span class="btn-label-long"> หน้าแรก</span></button>
+        <span id="roomPill" class="status-pill offline" title="สถานะการเชื่อมต่อห้อง"><i class="dot"></i><span id="roomPillText">ออฟไลน์</span></span>
+        <span id="statePill" class="status-pill live" title="สถานะกระดานปัจจุบัน"><i class="dot"></i><span id="statePillText">เล่นจริง</span></span>
       </div>
       <div class="topbar-center hide-mobile">
-        <select id="paletteSelect" class="select" style="width:auto;padding:5px 10px;font-size:12px;">
-          <option value="pearl">ขาวมุก (แดง/ขาวมุก)</option>
-          <option value="classic">คลาสสิก (แดง/กราไฟต์)</option>
-          <option value="blue">คราม (น้ำเงิน/ครีม)</option>
-          <option value="green">มรกต (เขียว/ครีม)</option>
-        </select>
-        <button id="goOnlineBtn" class="btn btn-live btn-sm">🌐 เปิดเป็นห้องออนไลน์</button>
-        <button id="inviteBtn" class="btn btn-sm hidden">⌁ เชิญ / QR</button>
-        <button id="membersBtn" class="btn btn-sm hidden">👥 <span id="memberCountTop">1</span></button>
-        <button id="meetBtn" class="btn btn-sm hidden">◉ Meet</button>
+        <button id="goOnlineBtn" class="btn btn-live btn-sm" title="เปิดกระดานนี้เป็นห้องออนไลน์">🌐 ออนไลน์</button>
+        <button id="inviteBtn" class="btn btn-sm hidden" title="เชิญสมาชิก / QR Code / Meet">⌁ เชิญ</button>
+        <button id="membersBtn" class="btn btn-sm hidden" title="รายชื่อสมาชิกในห้อง">👥 <span id="memberCountTop">1</span></button>
+        <button id="meetBtn" class="btn btn-sm hidden" title="เปิดห้องประชุม Google Meet">◉ Meet</button>
       </div>
       <div class="topbar-right">
-        <button id="setupTopBtn" class="btn btn-sm hide-mobile">⚙ ตั้งกระดาน</button>
-        <button id="txtTopBtn" class="btn btn-sm">▣<span class="btn-label-long"> บันทึก /</span> TXT</button>
-        <button id="soundTopBtn" class="btn btn-sm btn-icon" title="เปิด/ปิดเสียง">🔊</button>
-        <button id="themeTopBtn" class="btn btn-sm hide-mobile">☀</button>
-        <button id="moreTopBtn" class="btn btn-sm btn-icon" title="ตั้งค่าและเครื่องมือเพิ่มเติม">⋮</button>
+        <button id="setupTopBtn" class="btn btn-sm btn-icon hide-mobile" title="ตั้งกระดาน / โจทย์ฝึก" aria-label="ตั้งกระดาน">⚙</button>
+        <button id="txtTopBtn" class="btn btn-sm" title="บันทึก / ส่งออก / นำเข้า TXT v2.0">▣<span class="btn-label-long"> TXT</span></button>
+        <button id="soundTopBtn" class="btn btn-sm btn-icon" title="เปิด/ปิดเสียง" aria-label="เปิด/ปิดเสียง">🔊</button>
+        <button id="themeTopBtn" class="btn btn-sm btn-icon hide-mobile" title="สลับโทนสีสว่าง/มืด" aria-label="สลับโทนสี">☀</button>
+        <button id="moreTopBtn" class="btn btn-sm btn-icon" title="ตั้งค่าและเครื่องมือเพิ่มเติม" aria-label="เพิ่มเติม">⋮</button>
       </div>
     </header>
 
-    <main class="workspace">
-      <!-- Board Center Stage -->
+    <main class="workspace neo-workspace">
+      <!-- Slim Left Tactical Rail (Icon-First Quick Controls) -->
+      <aside class="left-rail hide-mobile" aria-label="แผงควบคุมด่วน">
+        <button id="railPaletteBtn" class="rail-btn" title="สลับชุดสีตัวหมาก">🎨<small>สีหมาก</small></button>
+        <button id="railHintsBtn" class="rail-btn" title="เปิด/ปิดจุดช่วยเดิน">◎<small>ช่วยเดิน</small></button>
+        <button id="railFocusBtn" class="rail-btn" title="โหมดประหยัดเอฟเฟกต์">⚡<small>ลื่นไหล</small></button>
+        <button id="railFlipBtn" class="rail-btn" title="สลับมุมมองกระดาน บน-ล่าง">↕<small>กลับด้าน</small></button>
+        <select id="paletteSelect" class="select rail-palette-sel" title="เลือกชุดสีตัวหมาก">
+          <option value="pearl">ขาวมุก</option>
+          <option value="classic">คลาสสิก</option>
+          <option value="blue">คราม</option>
+          <option value="green">มรกต</option>
+        </select>
+      </aside>
+
+      <!-- Board Center Stage (Straight-On 90° Player Perspective + 1-32 Numbers) -->
       <section id="boardStage" class="board-stage">
         <!-- Top Player Bar -->
         <div id="topPlayerBar" class="player-bar">
@@ -145,13 +166,13 @@
           <span id="matchWaitText">โหมดแข่งขัน: รอผู้เล่นกดพร้อม</span>
           <div style="display:flex;gap:6px;">
             <button id="readyMatchBtn" class="btn btn-sm">○ กดพร้อม</button>
-            <button id="startMatchBtn" class="btn btn-live btn-sm hidden">▶ เริ่มแข่งขัน</button>
+            <button id="startMatchBtn" class="btn btn-live btn-sm hidden">▶ เริ่มแข่ง</button>
           </div>
         </div>
 
         <div id="hostOfflineBanner" class="stage-banner host-offline-banner hidden">
           <span id="hostOfflineText">Host ออฟไลน์ชั่วคราว</span>
-          <button id="claimHostBtn" class="btn btn-coach btn-sm hidden">👑 รับช่วงสิทธิ์ Host</button>
+          <button id="claimHostBtn" class="btn btn-coach btn-sm hidden">👑 รับช่วง Host</button>
         </div>
 
         <div id="ruleBanner" class="stage-banner rule-banner hidden"></div>
@@ -159,8 +180,8 @@
         <div id="decisionBanner" class="stage-banner decision-banner hidden">
           <span id="decisionText"></span>
           <div style="display:flex;gap:6px;">
-            <button id="acceptDrawBtn" class="btn btn-live btn-sm hidden">ยอมรับเสมอ</button>
-            <button id="declineDrawBtn" class="btn btn-danger btn-sm hidden">ปฏิเสธ</button>
+            <button id="acceptDrawBtn" class="btn btn-live btn-sm hidden">✓ ยอมรับ</button>
+            <button id="declineDrawBtn" class="btn btn-danger btn-sm hidden">✕ ปฏิเสธ</button>
             <button id="withdrawDrawBtn" class="btn btn-sm hidden">ถอนคำขอ</button>
           </div>
         </div>
@@ -168,28 +189,28 @@
         <div id="resultBanner" class="stage-banner result-banner hidden">
           <span id="resultBannerText"></span>
           <div style="display:flex;gap:6px;">
-            <button id="bannerResetBtn" class="btn btn-sm">⟳ เริ่มใหม่</button>
-            <button id="bannerTxtBtn" class="btn btn-coach btn-sm">▣ บันทึก TXT</button>
+            <button id="bannerResetBtn" class="btn btn-sm">⟳ ใหม่</button>
+            <button id="bannerTxtBtn" class="btn btn-coach btn-sm">▣ TXT</button>
           </div>
         </div>
 
-        <!-- Tactile 8x8 Board -->
+        <!-- Tactile 8x8 Straight-On Board -->
         <div class="board-frame">
           <div id="boardInner" class="board-inner">
             <div id="boardGrid" class="board-grid"></div>
             <div id="pieceLayer" class="piece-layer"></div>
             <svg id="annoSvg" class="anno-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
               <defs>
-                <marker id="ah-gold" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#e5c46a"/></marker>
+                <marker id="ah-gold" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#ffd15c"/></marker>
                 <marker id="ah-red" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#ff5e6c"/></marker>
-                <marker id="ah-green" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#46d493"/></marker>
+                <marker id="ah-green" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#23e6a8"/></marker>
               </defs>
               <g id="annoContent"></g>
               <g id="annoDraft"></g>
               <circle id="remoteLaser" class="remote-laser hidden" cx="0" cy="0" r="15"></circle>
             </svg>
             <div id="inlineTextBox" class="inline-text-box hidden">
-              <input id="inlineTextInput" maxlength="80" placeholder="พิมพ์คำอธิบาย...">
+              <input id="inlineTextInput" maxlength="80" placeholder="พิมพ์ข้อความสั้น...">
               <button id="inlineTextOk" class="btn btn-coach btn-sm">วาง</button>
               <button id="inlineTextCancel" class="btn btn-sm">×</button>
             </div>
@@ -211,115 +232,124 @@
           </div>
         </div>
 
-        <!-- Floating Coach Capsule Toolbar -->
-        <div id="coachCapsule" class="coach-capsule hidden">
-          <button class="cap-btn active" data-ctool="move">✋ เดินแยก</button>
-          <button class="cap-btn" data-ctool="pen">✎ ปากกา</button>
-          <button class="cap-btn" data-ctool="arrow">➜ ลูกศร</button>
-          <button class="cap-btn" data-ctool="circle">○ วงกลม</button>
-          <button class="cap-btn" data-ctool="highlight">▣ เน้นช่อง</button>
-          <button class="cap-btn" data-ctool="text">T ข้อความ</button>
-          <button class="cap-btn" data-ctool="laser">● เลเซอร์</button>
-          <button class="cap-btn" data-ctool="eraser">⌫ ลบ</button>
+        <!-- Floating Icon-First Coach Capsule Toolbar -->
+        <div id="coachCapsule" class="coach-capsule hidden" role="toolbar" aria-label="เครื่องมือวาดอธิบาย">
+          <button class="cap-btn active" data-ctool="move" title="เดินหมาก / แตกสายสาธิต">✋<span>เดิน</span></button>
+          <button class="cap-btn" data-ctool="pen" title="ปากกาวาดอิสระ">✎</button>
+          <button class="cap-btn" data-ctool="arrow" title="วาดลูกศรชี้ทิศทาง">➜</button>
+          <button class="cap-btn" data-ctool="circle" title="วงกลมเน้นตัวหมาก">○</button>
+          <button class="cap-btn" data-ctool="highlight" title="ระบายเน้นช่องกระดาน">▣</button>
+          <button class="cap-btn" data-ctool="text" title="วางข้อความอธิบาย">T</button>
+          <button class="cap-btn" data-ctool="laser" title="เลเซอร์พอยน์เตอร์สด">●</button>
+          <button class="cap-btn" data-ctool="eraser" title="ลบเส้นที่ชี้">⌫</button>
           <span class="cap-sep"></span>
-          <button class="cap-color active" data-ccolor="gold" style="background:#e5c46a;"></button>
-          <button class="cap-color" data-ccolor="red" style="background:#ff5e6c;"></button>
-          <button class="cap-color" data-ccolor="green" style="background:#46d493;"></button>
+          <button class="cap-color active" data-ccolor="gold" title="สีทอง" style="background:#ffd15c;"></button>
+          <button class="cap-color" data-ccolor="red" title="สีแดง" style="background:#ff5e6c;"></button>
+          <button class="cap-color" data-ccolor="green" title="สีเขียวมิ้นต์" style="background:#23e6a8;"></button>
           <span class="cap-sep"></span>
-          <button id="annoUndoBtn" class="cap-btn" title="ย้อนเส้นวาด">↶</button>
-          <button id="annoClearBtn" class="cap-btn" style="color:#ff8690;">ล้าง</button>
+          <button id="annoUndoBtn" class="cap-btn" title="ย้อนเส้นวาดล่าสุด">↶</button>
+          <button id="annoClearBtn" class="cap-btn" title="ล้างเส้นวาดทั้งหมดในหน้านี้" style="color:#ff8690;">✕</button>
         </div>
 
         <!-- Smart Setup Palette -->
         <div id="setupBar" class="setup-bar hidden">
           <div class="setup-tools">
-            <button class="setup-tool active" data-stool="cycle">✨ แตะวน/ลาก</button>
+            <button class="setup-tool active" data-stool="cycle" title="แตะวนชนิดหมากหรือลากย้าย">✨ วน/ลาก</button>
             <button class="setup-tool" data-stool="1">เบี้ย A</button>
             <button class="setup-tool" data-stool="2">ฮอส A</button>
             <button class="setup-tool" data-stool="3">เบี้ย B</button>
             <button class="setup-tool" data-stool="4">ฮอส B</button>
-            <button class="setup-tool" data-stool="0">⌫ ลบ</button>
+            <button class="setup-tool" data-stool="0" title="ลบหมากในช่อง">⌫</button>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <select id="setupTurnSelect" class="select" style="width:auto;padding:5px 8px;font-size:12px;">
-              <option value="red">ฝ่าย A เดินก่อน</option>
-              <option value="black">ฝ่าย B เดินก่อน</option>
+              <option value="red">A เดินก่อน</option>
+              <option value="black">B เดินก่อน</option>
             </select>
-            <button id="setupClearBtn" class="btn btn-sm">ล้างกระดาน</button>
-            <button id="setupDoneBtn" class="btn btn-live btn-sm">✓ ใช้ตำแหน่งนี้</button>
+            <button id="setupClearBtn" class="btn btn-sm" title="ล้างกระดานว่าง">ล้าง</button>
+            <button id="setupDoneBtn" class="btn btn-live btn-sm">✓ เสร็จสิ้น</button>
           </div>
         </div>
       </section>
 
-      <!-- Right Workspace Panel -->
+      <!-- Right Workspace Panel: Clear Side-Separated Move History & Controls -->
       <aside id="sidePanel" class="side-panel">
         <div class="side-head">
-          <h3>บันทึกการเดินและแนวแยก</h3>
-          <div style="display:flex;gap:6px;">
-            <button id="closeMobileHistoryBtn" class="btn btn-sm hidden">← กลับกระดาน</button>
+          <div class="side-head-title">
+            <span class="side-ico">☷</span>
+            <h3>บันทึกการเดิน</h3>
+            <span id="historyStepBadge" class="step-counter-pill">ตา 0 / 0</span>
           </div>
+          <button id="closeMobileHistoryBtn" class="btn btn-sm hidden">✕ ปิด</button>
         </div>
 
         <div id="lineTabs" class="line-tabs"></div>
+
+        <!-- Sticky Column Header Separating Side A vs Side B -->
+        <div class="history-col-head" aria-hidden="true">
+          <span class="hcol-no">#</span>
+          <span class="hcol-side side-a"><i class="side-dot a"></i><span id="histHeadA">ฝ่าย A</span></span>
+          <span class="hcol-side side-b"><i class="side-dot b"></i><span id="histHeadB">ฝ่าย B</span></span>
+        </div>
+
         <div id="movesList" class="moves-list"></div>
 
         <div class="replay-controls">
           <div class="replay-btns">
-            <button id="navStartBtn" class="btn btn-sm">|◀</button>
-            <button id="navPrevBtn" class="btn btn-sm">‹</button>
-            <button id="navPlayBtn" class="btn btn-sm">▶</button>
-            <button id="navNextBtn" class="btn btn-sm">›</button>
-            <button id="navEndBtn" class="btn btn-sm">▶|</button>
+            <button id="navStartBtn" class="btn btn-sm" title="ไปจุดเริ่มต้น">|◀</button>
+            <button id="navPrevBtn" class="btn btn-sm" title="ย้อนกลับ 1 ตา">‹</button>
+            <button id="navPlayBtn" class="btn btn-sm" title="เล่น / หยุดอัตโนมัติ">▶</button>
+            <button id="navNextBtn" class="btn btn-sm" title="เดินหน้า 1 ตา">›</button>
+            <button id="navEndBtn" class="btn btn-sm" title="ไปตาล่าสุด">▶|</button>
           </div>
-          <input id="historySlider" type="range" min="0" max="0" value="0" style="width:100%;">
+          <input id="historySlider" type="range" min="0" max="0" value="0" aria-label="เลื่อนดูลำดับตาเดิน" style="width:100%;">
         </div>
 
-        <div id="moveMetaEditor" class="meta-editor">
+        <div id="moveMetaEditor" class="meta-editor hidden">
           <div class="badge-row">
-            <button class="badge-opt" data-badge="★">★ จุดสำคัญ</button>
-            <button class="badge-opt" data-badge="!">! ตาดี</button>
-            <button class="badge-opt" data-badge="?">? ตาพลาด</button>
+            <button class="badge-opt" data-badge="★" title="จุดสำคัญ">★ สำคัญ</button>
+            <button class="badge-opt" data-badge="!" title="ตาเดินที่ดี">! ตาดี</button>
+            <button class="badge-opt" data-badge="?" title="ตาเดินที่พลาด">? พลาด</button>
           </div>
           <div style="display:flex;gap:5px;">
-            <input id="moveCommentInput" class="input" style="padding:6px 9px;font-size:12px;" placeholder="หมายเหตุตาเดินปัจจุบัน...">
-            <button id="saveMoveCommentBtn" class="btn btn-sm">บันทึก</button>
+            <input id="moveCommentInput" class="input" style="padding:6px 9px;font-size:12px;" placeholder="เพิ่มคำอธิบายตาเดินนี้...">
+            <button id="saveMoveCommentBtn" class="btn btn-sm btn-coach" title="บันทึกหมายเหตุ">✓</button>
           </div>
         </div>
 
         <div class="side-footer">
-          <button id="coachToggleBtn" class="btn btn-coach">✎ หยุดเพื่ออธิบาย (โหมดสอน)</button>
+          <button id="coachToggleBtn" class="btn btn-coach">✎ โหมดสอน (กรอบทอง)</button>
           <div class="side-quick-grid">
-            <button id="undoBtn" class="btn btn-sm">↶ ย้อนตา</button>
-            <button id="flipBtn" class="btn btn-sm">↕ กลับกระดาน</button>
+            <button id="undoBtn" class="btn btn-sm" title="ย้อนกลับ 1 ตา">↶ ย้อนตา</button>
+            <button id="flipBtn" class="btn btn-sm" title="กลับด้านกระดาน">↕ กลับกระดาน</button>
           </div>
           <div class="game-decision-grid">
-            <button id="deskNewGameBtn" class="btn btn-sm">⟳ เริ่มเกมใหม่</button>
-            <button id="deskDrawBtn" class="btn btn-sm">½ ขอเสมอ</button>
-            <button id="deskResignBtn" class="btn btn-danger btn-sm">⚑ ยอมแพ้</button>
+            <button id="deskNewGameBtn" class="btn btn-sm" title="เริ่มกระดานใหม่">⟳ ใหม่</button>
+            <button id="deskDrawBtn" class="btn btn-sm" title="ขอเสมอ">½ เสมอ</button>
+            <button id="deskResignBtn" class="btn btn-danger btn-sm" title="ยอมแพ้">⚑ ยอมแพ้</button>
           </div>
         </div>
       </aside>
     </main>
 
-    <!-- Mobile Bottom Dock (3 Game Action Buttons + 4 Main Buttons) -->
+    <!-- Mobile Bottom Dock -->
     <div id="mobileDockWrap" class="mobile-dock-wrap">
       <div class="game-decision-grid">
-        <button id="mobNewGameBtn" class="btn btn-sm">⟳ เริ่มเกมใหม่</button>
+        <button id="mobNewGameBtn" class="btn btn-sm">⟳ เริ่มใหม่</button>
         <button id="mobDrawBtn" class="btn btn-sm">½ ขอเสมอ</button>
         <button id="mobResignBtn" class="btn btn-danger btn-sm">⚑ ยอมแพ้</button>
       </div>
       <nav class="mobile-main-dock">
         <button id="mobUndoBtn" class="dock-btn"><span>↶</span>ย้อนตา</button>
-        <button id="mobFlipBtn" class="dock-btn"><span>↕</span>กลับกระดาน</button>
+        <button id="mobFlipBtn" class="dock-btn"><span>↕</span>กลับด้าน</button>
         <button id="mobHistoryBtn" class="dock-btn"><span>☷</span>บันทึกเดิน</button>
         <button id="mobCoachBtn" class="dock-btn coach-cta"><span>✎</span>โหมดสอน</button>
       </nav>
     </div>
   </section>
-
   <div id="modalRoot"></div>
   <div id="toastRoot" class="toast-root"></div>
-  <div class="maker-credit">ครูถนัดกิจ สุภารัตน์ โรงเรียนเทศบาล2(วัดกะพังสุรินทร์) เทศบาลนครตรัง</div>
+
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

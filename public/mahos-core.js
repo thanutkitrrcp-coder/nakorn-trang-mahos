@@ -11,7 +11,7 @@
 //    OR 3-fold canonical position + side-to-move repetition. Win takes precedence over draw.
 // ============================================================================
 
-export const APP_VERSION = '5.4.0';
+export const APP_VERSION = '5.5.0';
 export const P = { EMPTY: 0, RED: 1, RED_KING: 2, BLACK: 3, BLACK_KING: 4 };
 export const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 

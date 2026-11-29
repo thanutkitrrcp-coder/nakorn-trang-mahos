@@ -237,11 +237,13 @@ export function applyThemeAndPalette() {
   st.setProperty('--piece-b-light', pal.bL);
   st.setProperty('--piece-b-base', pal.bB);
   st.setProperty('--piece-b-dark', pal.bD);
-  if ($('#hubThemeBtn')) $('#hubThemeBtn').textContent = app.theme === 'daylight' ? '🌙 Studio Dark' : '☀ Daylight';
+  if ($('#hubThemeBtn')) $('#hubThemeBtn').textContent = app.theme === 'daylight' ? '🌙 ธีมมืด' : '☀ ธีมสว่าง';
   if ($('#themeTopBtn')) $('#themeTopBtn').textContent = app.theme === 'daylight' ? '🌙' : '☀';
   if ($('#hubSoundBtn')) $('#hubSoundBtn').textContent = app.soundOn ? '🔊 เสียงเปิด' : '🔇 เสียงปิด';
   if ($('#soundTopBtn')) $('#soundTopBtn').textContent = app.soundOn ? '🔊' : '🔇';
   if ($('#paletteSelect')) $('#paletteSelect').value = app.palette;
+  if ($('#railHintsBtn')) $('#railHintsBtn').classList.toggle('active', !!app.moveHints);
+  if ($('#railFocusBtn')) $('#railFocusBtn').classList.toggle('active', !!app.matchFocus);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', app.theme === 'daylight' ? '#f3efe6' : '#061319');
+  if (metaTheme) metaTheme.setAttribute('content', app.theme === 'daylight' ? '#f3efe6' : '#050c18');
 }

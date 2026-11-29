@@ -1,13 +1,13 @@
 {
-  "name": "NAKORN TRANG MAHOS TRAINING ONLINE",
-  "short_name": "Mahos Trang",
+  "name": "นครตรัง หมากฮอส v5.5 นีโออารีน่า",
+  "short_name": "นครตรัง หมากฮอส",
   "description": "ระบบฝึกสอนและวิเคราะห์หมากฮอสไทยออนไลน์แบบ Real-Time PWA",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#061319",
-  "theme_color": "#061319",
+  "background_color": "#050c18",
+  "theme_color": "#050c18",
   "lang": "th",
   "icons": [
     {

@@ -5,7 +5,7 @@ import * as Core from '/mahos-core.js';
 import {
   app, hooks, $, $$, NAME_KEY, toast, escapeHtml,
   isHost, isPrivileged, getSeatDisplayName, canEditSeatName,
-  viewLineId, viewPointer, nodeKey, applyThemeAndPalette
+  viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette
 } from './state.js';
 import { playWoodSound } from './audio.js';
 import {
@@ -55,15 +55,7 @@ function updateHostOfflineBanner() {
 }
 
 export function renderAll(opts = {}) {
-  const vs = viewLineId() === app.activeLineId && !app.coachMode.active
-    ? { board: app.board, turn: app.turn, lastMove: app.lastMove, lineId: app.activeLineId, pointer: app.pointer }
-    : (() => {
-        const line = app.lines[viewLineId()] || app.lines.main;
-        const ptr = Math.max(-1, Math.min(line.moves.length - 1, viewPointer()));
-        if (ptr < 0) return { board: line.baseBoard, turn: line.baseTurn, lastMove: null, lineId: line.id, pointer: -1 };
-        const m = line.moves[ptr];
-        return { board: m.afterBoard, turn: m.turnAfter, lastMove: null, lineId: line.id, pointer: ptr };
-      })();
+  const vs = viewState();
 
   const online = app.room.online;
   const priv = isPrivileged();
@@ -99,14 +91,21 @@ export function renderAll(opts = {}) {
 
   const showCoach = priv && !(app.mode === 'match' && app.status === 'playing');
   $('#coachToggleBtn').classList.toggle('hidden', !showCoach);
-  $('#coachToggleBtn').textContent = app.coachMode.active ? '▶ กลับสู่เกมจริง' : '✎ หยุดเพื่ออธิบาย (โหมดสอน)';
+  $('#coachToggleBtn').textContent = app.coachMode.active ? '▶ กลับสู่เกมจริง' : '✎ โหมดสอน (กรอบทอง)';
   $('#coachToggleBtn').className = app.coachMode.active ? 'btn btn-live' : 'btn btn-coach';
   $('#mobCoachBtn').classList.toggle('hidden', !showCoach);
   $('#mobCoachBtn').innerHTML = app.coachMode.active ? '<span>▶</span>กลับเกมจริง' : '<span>✎</span>โหมดสอน';
 
   $('#coachCapsule').classList.toggle('hidden', !(app.coachMode.active && priv));
   $('#setupBar').classList.toggle('hidden', !app.setupMode);
-  $('#moveMetaEditor').classList.toggle('hidden', !priv);
+  if ($('#railHintsBtn')) {
+    $('#railHintsBtn').classList.toggle('hidden', app.mode === 'match');
+    $('#railHintsBtn').classList.toggle('active', !!app.moveHints && app.mode !== 'match');
+  }
+  if ($('#railFocusBtn')) $('#railFocusBtn').classList.toggle('active', !!app.matchFocus);
+  // Update History Column Headers (Side A vs Side B)
+  if ($('#histHeadA')) $('#histHeadA').textContent = `A: ${getSeatDisplayName('red').replace(/^ว่าง \(|\)$/g, '')}`;
+  if ($('#histHeadB')) $('#histHeadB').textContent = `B: ${getSeatDisplayName('black').replace(/^ว่าง \(|\)$/g, '')}`;
 
   // Player Bars
   const redName = getSeatDisplayName('red');
@@ -254,9 +253,12 @@ export function renderHistory() {
       [i, i + 1].forEach(k => {
         const item = path[k];
         if (!item) { row.appendChild(document.createElement('div')); return; }
+        const sideCls = item.move.side === 'black' ? 'side-b' : 'side-a';
+        const isCap = item.move.notation.includes('x');
         const btn = document.createElement('button');
-        btn.className = 'move-btn' + (k + 1 === activeIdx ? ' active' : '');
-        btn.innerHTML = `<span>${escapeHtml(item.move.notation)}</span><span style="color:var(--accent-coach);">${escapeHtml(item.move.badge || '')}</span>`;
+        btn.className = `move-btn ${sideCls}` + (isCap ? ' is-capture' : '') + (k + 1 === activeIdx ? ' active' : '');
+        const tag = item.move.promoted ? 'ฮอส' : (isCap ? 'กิน' : '');
+        btn.innerHTML = `<span>${escapeHtml(item.move.notation)}</span><span style="display:inline-flex;align-items:center;gap:3px;">${tag ? `<small class="move-tag-pill">${tag}</small>` : ''}<span style="color:var(--accent-coach);">${escapeHtml(item.move.badge || '')}</span></span>`;
         btn.onclick = () => navigateTo(item.lineId, item.pointer);
         row.appendChild(btn);
       });
@@ -265,9 +267,11 @@ export function renderHistory() {
       for (let k = i; k < Math.min(i + 2, path.length); k++) {
         const item = path[k];
         if (item.move.comment) {
+          const sideCls = item.move.side === 'black' ? 'side-b' : 'side-a';
+          const sideLbl = item.move.side === 'black' ? 'B' : 'A';
           const note = document.createElement('div');
-          note.className = 'move-comment-note';
-          note.textContent = item.move.comment;
+          note.className = `move-comment-note ${sideCls}`;
+          note.textContent = `[${sideLbl}] ${item.move.comment}`;
           list.appendChild(note);
         }
         const children = Object.values(app.lines).filter(l => l.parentLineId === item.lineId && l.parentPointer === item.pointer && l.id !== curLineId);
@@ -284,8 +288,11 @@ export function renderHistory() {
 
   $('#historySlider').max = String(path.length);
   $('#historySlider').value = String(activeIdx);
+  if ($('#historyStepBadge')) $('#historyStepBadge').textContent = `ตา ${activeIdx} / ${path.length}`;
 
   const curMove = curPtr >= 0 ? app.lines[curLineId]?.moves[curPtr] : null;
+  const showMeta = isPrivileged() && !!curMove;
+  $('#moveMetaEditor').classList.toggle('hidden', !showMeta);
   $('#moveCommentInput').value = curMove?.comment || '';
   $('#moveCommentInput').disabled = !curMove;
   $('#saveMoveCommentBtn').disabled = !curMove;
@@ -510,6 +517,15 @@ function bindEvents() {
     applyThemeAndPalette();
   };
 
+  $('#hubStartCoachBtn').onclick = () => {
+    app.room.online = false;
+    app.mode = 'practice';
+    app.setupMode = false;
+    app.playerA = $('#hubNameInput').value.trim() || 'ผู้เล่น A';
+    app.coachMode = { active: true, lineId: app.activeLineId, pointer: app.pointer };
+    app.coachTool = 'move';
+    enterWorkspace();
+  };
   $('#hubStartPracticeBtn').onclick = () => {
     app.room.online = false;
     app.mode = 'practice';
@@ -601,6 +617,33 @@ function bindEvents() {
       renderAll();
     }
     toast('ตั้งตำแหน่งหมากเรียบร้อย', 'ok');
+  };
+
+  // Left Rail Icon Quick Controls
+  if ($('#railPaletteBtn')) $('#railPaletteBtn').onclick = () => {
+    const order = ['pearl', 'classic', 'blue', 'green'];
+    app.palette = order[(order.indexOf(app.palette) + 1) % order.length];
+    localStorage.setItem('ntmto_palette', app.palette);
+    applyThemeAndPalette();
+    toast('เปลี่ยนชุดสีตัวหมากแล้ว');
+  };
+  if ($('#railHintsBtn')) $('#railHintsBtn').onclick = () => {
+    if (app.mode === 'match') return toast('โหมดแข่งขันปิดจุดช่วยเดิน', 'err');
+    app.moveHints = !app.moveHints;
+    $('#railHintsBtn').classList.toggle('active', app.moveHints);
+    renderBoard();
+    toast(app.moveHints ? 'เปิดจุดช่วยเดินแล้ว' : 'ปิดจุดช่วยเดินแล้ว');
+  };
+  if ($('#railFocusBtn')) $('#railFocusBtn').onclick = () => {
+    app.matchFocus = !app.matchFocus;
+    $('#railFocusBtn').classList.toggle('active', app.matchFocus);
+    applyThemeAndPalette();
+    toast(app.matchFocus ? 'เปิดโหมดประหยัดเอฟเฟกต์แล้ว' : 'ปิดโหมดประหยัดเอฟเฟกต์แล้ว');
+  };
+  if ($('#railFlipBtn')) $('#railFlipBtn').onclick = () => {
+    app.manualFlip = true;
+    app.flipped = !app.flipped;
+    renderAll();
   };
 
   // Board controls & 3 Separate Game Decision Buttons
