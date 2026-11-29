@@ -326,6 +326,7 @@ export function openMoreModal() {
       <button id="mTheme" class="btn">${app.theme === 'daylight' ? '🌙 สลับเป็น Studio Dark' : '☀ สลับเป็น Daylight Paper'}</button>
       <label style="font-size:12px;">ชุดสีตัวหมาก
         <select id="mPalette" class="select" style="margin-top:4px;">
+          <option value="neo">นีโออารีน่า (แดงเพลิง/ฟ้าไซเบอร์)</option>
           <option value="pearl">ขาวมุก (แดง/ขาวมุก)</option>
           <option value="classic">คลาสสิก (แดง/กราไฟต์)</option>
           <option value="blue">คราม (น้ำเงิน/ครีม)</option>
@@ -335,7 +336,7 @@ export function openMoreModal() {
     </div>
   `);
   $('#mPalette').value = app.palette;
-  $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_palette', app.palette); applyThemeAndPalette(); };
+  $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_v55_palette', app.palette); applyThemeAndPalette(); };
   if ($('#mRenameMe')) $('#mRenameMe').onclick = () => openRenameModal({ targetMemberId: app.room.me?.memberId, currentName: app.room.me?.name || '', title: '✎ แก้ไขชื่อของคุณ' });
   if ($('#mRenameA')) $('#mRenameA').onclick = () => openRenameModal({ side: 'red', currentName: app.playerA, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย A' });
   if ($('#mRenameB')) $('#mRenameB').onclick = () => openRenameModal({ side: 'black', currentName: app.playerB, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย B' });

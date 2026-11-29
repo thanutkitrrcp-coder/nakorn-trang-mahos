@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Shared State, Constants & UI Helpers (v5.4.0)
+// NAKORN TRANG MAHOS — Shared State, Constants & UI Helpers (v5.5.0)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 
@@ -7,6 +7,7 @@ export const RESUME_KEY = 'ntmto_v53_resume';
 export const NAME_KEY = 'ntmto_player_name';
 
 export const PALETTES = {
+  neo:     { aL:'#ff8a96', aB:'#e11d48', aD:'#7f1025', bL:'#c7f9ff', bB:'#0ea5e9', bD:'#0c3b66' },
   pearl:   { aL:'#d46b74', aB:'#9b3138', aD:'#5e181e', bL:'#ffffff', bB:'#e7e1d4', bD:'#a69d8d' },
   classic: { aL:'#d46b74', aB:'#9b3138', aD:'#5e181e', bL:'#6c7476', bB:'#303536', bD:'#141819' },
   blue:    { aL:'#5f92ca', aB:'#2d5b8e', aD:'#1a385a', bL:'#f5ecd7', bB:'#dfd0b2', bD:'#a89673' },
@@ -36,7 +37,7 @@ export const pieceNodes = new Map();
 export const app = {
   screen: 'hub',
   theme: localStorage.getItem('ntmto_theme') || 'dark',
-  palette: localStorage.getItem('ntmto_palette') || 'pearl',
+  palette: localStorage.getItem('ntmto_v55_palette') || 'neo',
   soundOn: localStorage.getItem('ntmto_sound') !== 'off',
   moveHints: false,
   matchFocus: false,
@@ -229,7 +230,7 @@ export function cellToScreenRC(idx) {
 export function applyThemeAndPalette() {
   document.body.classList.toggle('daylight', app.theme === 'daylight');
   document.body.classList.toggle('match-focus', app.matchFocus);
-  const pal = PALETTES[app.palette] || PALETTES.pearl;
+  const pal = PALETTES[app.palette] || PALETTES.neo;
   const st = document.documentElement.style;
   st.setProperty('--piece-a-light', pal.aL);
   st.setProperty('--piece-a-base', pal.aB);

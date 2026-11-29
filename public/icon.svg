@@ -5,15 +5,15 @@
       <stop offset="100%" stop-color="#050c18"/>
     </linearGradient>
     <radialGradient id="piece" cx="35%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#ff6b7a"/>
-      <stop offset="55%" stop-color="#b82334"/>
-      <stop offset="100%" stop-color="#5e121b"/>
+      <stop offset="0%" stop-color="#ff8a96"/>
+      <stop offset="55%" stop-color="#e11d48"/>
+      <stop offset="100%" stop-color="#7f1025"/>
     </radialGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
   <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="#38e8ff" stroke-opacity="0.55" stroke-width="10"/>
   <circle cx="256" cy="264" r="164" fill="rgba(0,0,0,0.4)"/>
-  <circle cx="256" cy="252" r="160" fill="url(#piece)" stroke="#5e121b" stroke-width="12"/>
+  <circle cx="256" cy="252" r="160" fill="url(#piece)" stroke="#7f1025" stroke-width="12"/>
   <circle cx="256" cy="252" r="126" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6"/>
   <circle cx="256" cy="252" r="94" fill="none" stroke="#ffd15c" stroke-width="12"/>
   <path d="M214 202h22v40h40v-40h22v100h-22v-40h-40v40h-22z" fill="#ffd15c"/>

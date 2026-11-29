@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.4.0)
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.5.0)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
@@ -513,7 +513,7 @@ function bindEvents() {
   $('#soundTopBtn').onclick = toggleSound;
   $('#paletteSelect').onchange = () => {
     app.palette = $('#paletteSelect').value;
-    localStorage.setItem('ntmto_palette', app.palette);
+    localStorage.setItem('ntmto_v55_palette', app.palette);
     applyThemeAndPalette();
   };
 
@@ -621,9 +621,9 @@ function bindEvents() {
 
   // Left Rail Icon Quick Controls
   if ($('#railPaletteBtn')) $('#railPaletteBtn').onclick = () => {
-    const order = ['pearl', 'classic', 'blue', 'green'];
+    const order = ['neo', 'pearl', 'classic', 'blue', 'green'];
     app.palette = order[(order.indexOf(app.palette) + 1) % order.length];
-    localStorage.setItem('ntmto_palette', app.palette);
+    localStorage.setItem('ntmto_v55_palette', app.palette);
     applyThemeAndPalette();
     toast('เปลี่ยนชุดสีตัวหมากแล้ว');
   };
