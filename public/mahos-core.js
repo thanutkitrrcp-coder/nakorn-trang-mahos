@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS CORE ENGINE v5.3 (Isomorphic ES Module: Client & Server)
+// NAKORN TRANG MAHOS CORE ENGINE v5.4.0 (Isomorphic ES Module: Client & Server)
 // Thai Checkers Locked Rules Spec (Phase 0):
 //  - 8x8 board, 32 playable dark squares (index 0..31 -> display 1..32)
 //  - Side A (red, moves first): starts at 24..31, moves up (row -> 0)
@@ -11,7 +11,7 @@
 //    OR 3-fold canonical position + side-to-move repetition. Win takes precedence over draw.
 // ============================================================================
 
-export const APP_VERSION = '5.3.0';
+export const APP_VERSION = '5.4.0';
 export const P = { EMPTY: 0, RED: 1, RED_KING: 2, BLACK: 3, BLACK_KING: 4 };
 export const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
@@ -438,7 +438,73 @@ export function applyMoveToLines(lines, activeLineId, pointer, path, meta = {}) 
 }
 
 // ----------------------------------------------------------------------------
-// TXT v2.0 (Human-First) & TXT v1.0 (Legacy) SERIALIZER / PARSER
+// PEN STROKE SIMPLIFICATION & ANNOTATION SANITIZER (Prevents Storage Bloat)
+// ----------------------------------------------------------------------------
+
+export function simplifyPenPoints(points, minDist = 0.012, maxPoints = 55) {
+  if (!Array.isArray(points) || !points.length) return [];
+  const clean = [];
+  for (const raw of points) {
+    const x = Math.max(0, Math.min(1, Number(raw?.x)));
+    const y = Math.max(0, Math.min(1, Number(raw?.y)));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const rx = Math.round(x * 1000) / 1000;
+    const ry = Math.round(y * 1000) / 1000;
+    if (!clean.length) {
+      clean.push({ x: rx, y: ry });
+    } else {
+      const prev = clean[clean.length - 1];
+      if (Math.hypot(rx - prev.x, ry - prev.y) >= minDist) {
+        clean.push({ x: rx, y: ry });
+      }
+    }
+  }
+  if (points.length > 1) {
+    const lastRaw = points[points.length - 1];
+    const lx = Math.round(Math.max(0, Math.min(1, Number(lastRaw?.x) || 0)) * 1000) / 1000;
+    const ly = Math.round(Math.max(0, Math.min(1, Number(lastRaw?.y) || 0)) * 1000) / 1000;
+    const tail = clean[clean.length - 1];
+    if (!tail || tail.x !== lx || tail.y !== ly) clean.push({ x: lx, y: ly });
+  }
+  if (clean.length <= maxPoints) return clean;
+  const sampled = [clean[0]];
+  const step = (clean.length - 1) / (maxPoints - 1);
+  for (let i = 1; i < maxPoints - 1; i++) {
+    sampled.push(clean[Math.round(i * step)]);
+  }
+  sampled.push(clean[clean.length - 1]);
+  return sampled;
+}
+
+export function sanitizeAnnotations(items, maxItems = 120) {
+  if (!Array.isArray(items)) return [];
+  const out = [];
+  const clamp01 = (v) => Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 1000) / 1000;
+  for (const raw of items.slice(-maxItems)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw.id || ('a_' + out.length)).slice(0, 40);
+    const color = ['gold', 'red', 'green'].includes(raw.color) ? raw.color : 'gold';
+    if (raw.type === 'pen') {
+      const pts = simplifyPenPoints(raw.points, 0.012, 55);
+      if (pts.length > 1) out.push({ id, type: 'pen', color, points: pts });
+    } else if (raw.type === 'arrow') {
+      out.push({ id, type: 'arrow', color, x1: clamp01(raw.x1), y1: clamp01(raw.y1), x2: clamp01(raw.x2), y2: clamp01(raw.y2) });
+    } else if (raw.type === 'circle') {
+      out.push({ id, type: 'circle', color, cx: clamp01(raw.cx), cy: clamp01(raw.cy), r: Math.max(0.02, Math.min(0.5, clamp01(raw.r))) });
+    } else if (raw.type === 'highlight') {
+      const row = Math.max(0, Math.min(7, Math.floor(Number(raw.row) || 0)));
+      const col = Math.max(0, Math.min(7, Math.floor(Number(raw.col) || 0)));
+      out.push({ id, type: 'highlight', color, row, col });
+    } else if (raw.type === 'text') {
+      const text = String(raw.text || '').trim().slice(0, 80);
+      if (text) out.push({ id, type: 'text', color, x: clamp01(raw.x), y: clamp01(raw.y), text });
+    }
+  }
+  return out;
+}
+
+// ----------------------------------------------------------------------------
+// TXT v2.0 (Human-First PGN-Style) & TXT v1.0 (Legacy) SERIALIZER / PARSER
 // ----------------------------------------------------------------------------
 
 function isStandardStart(board, turn) {
@@ -483,6 +549,8 @@ function formatLineMovesV2(lines, lineId) {
   const line = lines[lineId];
   if (!line || !line.moves.length) return '';
   const parts = [];
+  let needNumberNext = false;
+
   for (let i = 0; i < line.moves.length; i++) {
     const m = line.moves[i];
     const ply = (line.basePly || 0) + i + 1;
@@ -490,17 +558,22 @@ function formatLineMovesV2(lines, lineId) {
     const isRed = m.side === 'red';
     let token = '';
     if (isRed) token += `${moveNo}. `;
-    else if (i === 0) token += `${moveNo}... `;
+    else if (i === 0 || needNumberNext) token += `${moveNo}... `;
     token += m.notation + (m.badge || '');
     if (m.comment && m.comment.trim()) {
       token += ` {${m.comment.trim().replace(/[{}]/g, '')}}`;
     }
     parts.push(token);
-    // Attach child variations branching right BEFORE the next move (parentPointer === i)
-    const children = Object.values(lines).filter(l => l.parentLineId === lineId && l.parentPointer === i);
-    for (const child of children) {
+    needNumberNext = false;
+
+    // PGN Standard: emit alternatives to move `i` (parentPointer === i - 1, including -1 before move 1!)
+    const alternatives = Object.values(lines).filter(l => l.parentLineId === lineId && l.parentPointer === i - 1);
+    for (const child of alternatives) {
       const sub = formatLineMovesV2(lines, child.id);
-      if (sub) parts.push(`(${sub})`);
+      if (sub) {
+        parts.push(`(${sub})`);
+        needNumberNext = true;
+      }
     }
   }
   return parts.join(' ');
@@ -539,7 +612,7 @@ export function serializeTxtV2(session) {
   const moveStr = formatLineMovesV2(lines, 'main');
   out.push(moveStr || '-');
 
-  // Drawings section (compact, only if drawings exist)
+  // Drawings section (compact: supports arrow, circle, mark, text, AND simplified pen strokes)
   const drawLines = [];
   const annSets = session.annotationSets || {};
   for (const [key, items] of Object.entries(annSets)) {
@@ -558,7 +631,14 @@ export function serializeTxtV2(session) {
         if (idx >= 0) cmds.push(`mark(${idx + 1}, ${col})`);
       } else if (a.type === 'text' && a.text) {
         const st = squareFromNorm(a.x, a.y);
-        if (st) cmds.push(`text(${st}, "${String(a.text).replace(/"/g, "'")}", ${col})`);
+        const safeText = String(a.text).replace(/"/g, "'").replace(/\(/g, '[').replace(/\)/g, ']');
+        if (st) cmds.push(`text(${st}, "${safeText}", ${col})`);
+      } else if (a.type === 'pen' && Array.isArray(a.points) && a.points.length > 1) {
+        const simp = simplifyPenPoints(a.points, 0.018, 40);
+        if (simp.length > 1) {
+          const ptsStr = simp.map(p => `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`).join(';');
+          cmds.push(`pen(${ptsStr}, ${col})`);
+        }
       }
     }
     if (cmds.length) drawLines.push(`@${key} : ${cmds.join(', ')}`);
@@ -590,9 +670,7 @@ function tokenizeMovesV2(str) {
     while (j < n && !/[\s(){}]/.test(str[j])) j++;
     const word = str.slice(i, j);
     i = j;
-    // Skip move numbers like "1." or "12..."
     if (/^\d+\.+$/.test(word)) continue;
-    // Match move token like "25-21", "12x19x26H", "26–21★", "17-13!"
     const mm = word.match(/^(\d+(?:[-–x×]\d+)+)(H)?([★!?])?$/i);
     if (mm) {
       const nums = mm[1].split(/[-–x×]/i).map(v => parseInt(v, 10) - 1);
@@ -600,6 +678,14 @@ function tokenizeMovesV2(str) {
     }
   }
   return tokens;
+}
+
+function getBoardAndTurnAt(lines, lineId, ptr) {
+  const line = lines[lineId];
+  if (!line) return null;
+  if (ptr < 0) return { board: line.baseBoard, turn: line.baseTurn };
+  const m = line.moves[ptr];
+  return m ? { board: m.afterBoard, turn: m.turnAfter } : null;
 }
 
 export function parseTrainingText(rawText) {
@@ -659,6 +745,14 @@ export function parseTrainingText(rawText) {
   const tokens = tokenizeMovesV2(movesSec);
 
   let pos = 0;
+  function peekFirstMoveInVariation(fromPos) {
+    for (let k = fromPos; k < tokens.length; k++) {
+      if (tokens[k].type === ')') return null;
+      if (tokens[k].type === 'move') return tokens[k];
+    }
+    return null;
+  }
+
   function parseBranch(lineId, startPtr) {
     let curLineId = lineId;
     let curPtr = startPtr;
@@ -667,8 +761,21 @@ export function parseTrainingText(rawText) {
       if (tok.type === ')') { pos++; return; }
       if (tok.type === '(') {
         pos++;
-        // Branch forks from the position BEFORE the last played move, or at curPtr
-        const forkPtr = curPtr;
+        // Smart Fork Detection:
+        //  1) PGN standard (v5.4+): variation is an alternative to move `curPtr` -> fork at `curPtr - 1`
+        //  2) Legacy v5.3 fallback: variation continues after move `curPtr` -> fork at `curPtr`
+        let forkPtr = curPtr >= 0 ? curPtr - 1 : -1;
+        const nextMv = peekFirstMoveInVariation(pos);
+        if (nextMv && curPtr >= 0) {
+          const stAlt = getBoardAndTurnAt(lines, curLineId, curPtr - 1);
+          const altValid = stAlt && validateCompleteMove(stAlt.board, stAlt.turn, nextMv.path).ok;
+          if (!altValid) {
+            const stCont = getBoardAndTurnAt(lines, curLineId, curPtr);
+            if (stCont && validateCompleteMove(stCont.board, stCont.turn, nextMv.path).ok) {
+              forkPtr = curPtr;
+            }
+          }
+        }
         parseBranch(curLineId, forkPtr);
         continue;
       }
@@ -694,7 +801,7 @@ export function parseTrainingText(rawText) {
 
   parseBranch('main', -1);
 
-  // Parse optional [DRAWINGS]
+  // Parse optional [DRAWINGS] (supports arrow, circle, mark, text, AND pen)
   const annotationSets = {};
   const drawSec = getSection('DRAWINGS');
   if (drawSec) {
@@ -703,7 +810,7 @@ export function parseTrainingText(rawText) {
       if (!lm) continue;
       const key = lm[1].includes('@') ? lm[1] : `main@${lm[1]}`;
       const list = [];
-      const regex = /(arrow|circle|mark|text)\(([^)]+)\)/g;
+      const regex = /(arrow|circle|mark|text|pen)\(([^)]+)\)/g;
       let m;
       while ((m = regex.exec(lm[2])) !== null) {
         const kind = m[1], body = m[2];
@@ -733,6 +840,17 @@ export function parseTrainingText(rawText) {
           if (tm) {
             const pt = normCenterFromSquare(tm[1]);
             list.push({ id: 'ann_' + list.length, type: 'text', color: tm[3] || 'gold', x: pt.x, y: pt.y, text: tm[2] });
+          }
+        } else if (kind === 'pen') {
+          const pm = body.match(/^([0-9,;]+)(?:\s*,\s*(\w+))?$/);
+          if (pm) {
+            const pts = pm[1].split(';').map(pair => {
+              const [px, py] = pair.split(',').map(Number);
+              return { x: Math.max(0, Math.min(1, px / 1000)), y: Math.max(0, Math.min(1, py / 1000)) };
+            }).filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+            if (pts.length > 1) {
+              list.push({ id: 'ann_' + list.length, type: 'pen', color: pm[2] || 'gold', points: pts });
+            }
           }
         }
       }

@@ -1,11 +1,13 @@
-# NAKORN TRANG MAHOS TRAINING ONLINE (v5.3)
+# NAKORN TRANG MAHOS TRAINING ONLINE (v5.4.0 — Phase 2.5)
 
-ระบบฝึกสอนและวิเคราะห์หมากฮอสไทยออนไลน์แบบ Real-Time PWA
+ระบบฝึกสอนและวิเคราะห์หมากฮอสไทยออนไลน์แบบ Real-Time Collaborative PWA
 ทำงานบน **Cloudflare Workers + Static Assets + SQLite Durable Objects** (รองรับแผน Free 0 บาท)
 
-## โครงสร้างโปรเจกต์
-- `wrangler.jsonc` — ตั้งค่า Cloudflare Worker, Static Assets และ SQLite Durable Object (`MahosRoom`)
-- `package.json` — ตั้งค่าแพ็กเกจและสคริปต์ Deploy
-- `src/worker.js` — เซิร์ฟเวอร์ห้องฝึกซ้อมออนไลน์ WebSocket, นาฬิกาฝั่งเซิร์ฟเวอร์ และตรวจสอบกติกา Authoritative
-- `public/mahos-core.js` — เครื่องยนต์กติกาหมากฮอสไทย (`@mahos/core`) ใช้ร่วมกันทั้งหน้าเว็บและเซิร์ฟเวอร์
-- `public/index.html` — หน้าแอปหลัก (Hub, กระดาน 2 สถานะ Live/Coach, เสียงไม้, ธีมมืด/สว่าง, TXT v2.0/v1.0)
+## โครงสร้างโปรเจกต์ (Modular ES Modules — Zero Build Step)
+- `wrangler.jsonc` / `package.json` — ตั้งค่า Cloudflare Worker, Static Assets, SQLite Durable Object (`MahosRoom`) และ Unit Tests (`npm test`)
+- `src/worker.js` — เซิร์ฟเวอร์ห้องฝึกซ้อมออนไลน์ WebSocket (Split Storage กันเพดาน 128 KB, Auto-Cleanup TTL 72 ชม., Rate Limiting, โอนสิทธิ์/รับช่วงสิทธิ์ Host, แก้ชื่อเรียลไทม์, นาฬิกาฝั่งเซิร์ฟเวอร์)
+- `public/mahos-core.js` — เครื่องยนต์กติกาหมากฮอสไทย (`@mahos/core`) ใช้ร่วมกันทั้งฝั่งหน้าเว็บและเซิร์ฟเวอร์ + ตัวอ่าน-เขียน TXT v2.0 & TXT v1.0
+- `public/index.html` + `public/styles.css` — หน้าเว็บแอปแบบแยกส่วน พร้อมธีม Studio Dark / Daylight Paper
+- `public/manifest.json` + `public/sw.js` + `public/icon.svg` — รองรับติดตั้งลงหน้าจอโฮม (PWA) และฝึกออฟไลน์
+- `public/js/` — โมดูลหน้าเว็บแยกสัดส่วน (`state.js`, `audio.js`, `qr.js`, `board.js`, `ws.js`, `modals.js`, `app.js`)
+- `tests/core.test.mjs` — ชุดทดสอบกติกาอัตโนมัติครบทั้ง TC-01 ถึง TC-08 และ TXT v2.0/v1.0

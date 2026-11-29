@@ -1,0 +1,20 @@
+{
+  "name": "NAKORN TRANG MAHOS TRAINING ONLINE",
+  "short_name": "Mahos Trang",
+  "description": "ระบบฝึกสอนและวิเคราะห์หมากฮอสไทยออนไลน์แบบ Real-Time PWA",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#061319",
+  "theme_color": "#061319",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

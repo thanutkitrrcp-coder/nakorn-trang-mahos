@@ -1,0 +1,742 @@
+// ============================================================================
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.4.0)
+// ============================================================================
+import * as Core from '/mahos-core.js';
+import {
+  app, hooks, $, $$, NAME_KEY, toast, escapeHtml,
+  isHost, isPrivileged, getSeatDisplayName, canEditSeatName,
+  viewLineId, viewPointer, nodeKey, applyThemeAndPalette
+} from './state.js';
+import { playWoodSound } from './audio.js';
+import {
+  buildBoardGrid, updateBoardSize, renderBoard, renderAnnotations,
+  pushAnnotations, bindBoardPointer, bindAnnotationPointer
+} from './board.js';
+import {
+  wsSend, connectRoomWS, disconnectRoomWS, createOnlineRoom,
+  joinOnlineRoom, resumeSavedRoom, loadSavedSession, clearSavedSession
+} from './ws.js';
+import {
+  openRenameModal, openMatchCreateModal, openInviteModal,
+  openMembersModal, openTxtModal, openMoreModal,
+  confirmNewGame, confirmDraw, confirmResign, openDirectJoinDialog
+} from './modals.js';
+
+let lastTickSec = -1;
+
+// ================= RENDERING: WORKSPACE, HISTORY & CLOCKS =================
+function updateHostOfflineBanner() {
+  const banner = $('#hostOfflineBanner');
+  if (!banner) return;
+  const show = app.room.online && !app.room.hostOnline && !isHost();
+  banner.classList.toggle('hidden', !show);
+  if (!show) return;
+
+  const now = Date.now() + app.room.serverOffsetMs;
+  const elapsed = app.room.hostOfflineSince ? Math.max(0, now - app.room.hostOfflineSince) : 0;
+  const remainSec = Math.max(0, Math.ceil((30000 - elapsed) / 1000));
+  const myRole = app.room.me?.role;
+  const canClaimRole = myRole === 'coach' || !!app.room.me?.seat;
+  const claimBtn = $('#claimHostBtn');
+
+  if (remainSec > 0) {
+    $('#hostOfflineText').textContent = `Host ออฟไลน์ชั่วคราว (รับช่วงสิทธิ์ได้ในอีก ${remainSec} วิ)`;
+    if (claimBtn) {
+      claimBtn.classList.toggle('hidden', !canClaimRole);
+      claimBtn.disabled = true;
+    }
+  } else {
+    $('#hostOfflineText').textContent = 'Host ออฟไลน์เกิน 30 วินาที — สามารถรับช่วงสิทธิ์ดูแลห้องได้';
+    if (claimBtn) {
+      claimBtn.classList.toggle('hidden', !canClaimRole);
+      claimBtn.disabled = false;
+    }
+  }
+}
+
+export function renderAll(opts = {}) {
+  const vs = viewLineId() === app.activeLineId && !app.coachMode.active
+    ? { board: app.board, turn: app.turn, lastMove: app.lastMove, lineId: app.activeLineId, pointer: app.pointer }
+    : (() => {
+        const line = app.lines[viewLineId()] || app.lines.main;
+        const ptr = Math.max(-1, Math.min(line.moves.length - 1, viewPointer()));
+        if (ptr < 0) return { board: line.baseBoard, turn: line.baseTurn, lastMove: null, lineId: line.id, pointer: -1 };
+        const m = line.moves[ptr];
+        return { board: m.afterBoard, turn: m.turnAfter, lastMove: null, lineId: line.id, pointer: ptr };
+      })();
+
+  const online = app.room.online;
+  const priv = isPrivileged();
+
+  // Auto-flip for Black player unless manually flipped
+  if (online && !app.manualFlip) {
+    const seat = app.room.me?.seat;
+    if (seat === 'black') app.flipped = true;
+    else if (seat === 'red') app.flipped = false;
+  }
+
+  document.body.classList.toggle('coach-mode', app.coachMode.active);
+  document.body.classList.toggle('coach-drawing', app.coachMode.active && priv && app.coachTool !== 'move');
+
+  // Top status pills
+  $('#roomPill').className = 'status-pill ' + (online ? 'live' : 'offline');
+  $('#roomPillText').textContent = online ? `ห้อง ${app.room.code}` : 'ฝึกออฟไลน์';
+  $('#statePill').className = 'status-pill ' + (app.coachMode.active ? 'coach' : 'live');
+  const compactTop = window.innerWidth <= 480;
+  $('#statePillText').textContent = app.setupMode
+    ? 'ตั้งกระดาน'
+    : (app.coachMode.active
+        ? (compactTop ? 'โหมดสอน' : 'โหมดสอน (กรอบทอง)')
+        : (app.mode === 'match' ? (compactTop ? 'แข่งขัน' : 'จำลองแข่งขัน') : (compactTop ? 'เล่นจริง' : 'โหมดเล่นจริง')));
+
+  // Role-based controls
+  $('#goOnlineBtn').classList.toggle('hidden', online);
+  $('#inviteBtn').classList.toggle('hidden', !online);
+  $('#membersBtn').classList.toggle('hidden', !online);
+  $('#memberCountTop').textContent = app.room.participants.length || 1;
+  $('#meetBtn').classList.toggle('hidden', !online || (!app.room.meetUrl && !priv));
+  $('#setupTopBtn').classList.toggle('hidden', !priv || (app.mode === 'match' && app.status === 'playing'));
+
+  const showCoach = priv && !(app.mode === 'match' && app.status === 'playing');
+  $('#coachToggleBtn').classList.toggle('hidden', !showCoach);
+  $('#coachToggleBtn').textContent = app.coachMode.active ? '▶ กลับสู่เกมจริง' : '✎ หยุดเพื่ออธิบาย (โหมดสอน)';
+  $('#coachToggleBtn').className = app.coachMode.active ? 'btn btn-live' : 'btn btn-coach';
+  $('#mobCoachBtn').classList.toggle('hidden', !showCoach);
+  $('#mobCoachBtn').innerHTML = app.coachMode.active ? '<span>▶</span>กลับเกมจริง' : '<span>✎</span>โหมดสอน';
+
+  $('#coachCapsule').classList.toggle('hidden', !(app.coachMode.active && priv));
+  $('#setupBar').classList.toggle('hidden', !app.setupMode);
+  $('#moveMetaEditor').classList.toggle('hidden', !priv);
+
+  // Player Bars
+  const redName = getSeatDisplayName('red');
+  const blackName = getSeatDisplayName('black');
+  const redOnline = online ? !!app.room.seats.red?.online : true;
+  const blackOnline = online ? !!app.room.seats.black?.online : true;
+  const redReady = online ? !!app.room.seats.red?.ready : true;
+  const blackReady = online ? !!app.room.seats.black?.ready : true;
+  const waitMatch = online && app.mode === 'match' && !app.room.sessionStarted;
+
+  const topIsRed = app.flipped;
+  const topSide = topIsRed ? 'red' : 'black';
+  const botSide = topIsRed ? 'black' : 'red';
+  const canEditTop = canEditSeatName(topSide);
+  const canEditBot = canEditSeatName(botSide);
+
+  $('#topAvatar').className = 'avatar ' + (topIsRed ? 'a' : 'b');
+  $('#topAvatar').childNodes[0].textContent = topIsRed ? 'A' : 'B';
+  $('#topPresence').className = 'presence-dot ' + ((topIsRed ? redOnline : blackOnline) ? 'online' : '');
+  $('#topName').textContent = topIsRed ? redName : blackName;
+  $('#topName').classList.toggle('editable', canEditTop);
+  $('#topEditNameBtn').classList.toggle('hidden', !canEditTop);
+  $('#topSub').textContent = topIsRed ? 'ฝ่าย A • เดินก่อน' : 'ฝ่าย B • เดินหลัง';
+  $('#topTurnTag').classList.toggle('hidden', vs.turn !== topSide);
+  $('#topPlayerBar').classList.toggle('active-turn', vs.turn === topSide && app.status === 'playing');
+  $('#topReadyTag').classList.toggle('hidden', !waitMatch);
+  $('#topReadyTag').textContent = (topIsRed ? redReady : blackReady) ? 'พร้อม' : 'รอพร้อม';
+  $('#topReadyTag').classList.toggle('ok', topIsRed ? redReady : blackReady);
+
+  $('#botAvatar').className = 'avatar ' + (topIsRed ? 'b' : 'a');
+  $('#botAvatar').childNodes[0].textContent = topIsRed ? 'B' : 'A';
+  $('#botPresence').className = 'presence-dot ' + ((topIsRed ? blackOnline : redOnline) ? 'online' : '');
+  $('#botName').textContent = topIsRed ? blackName : redName;
+  $('#botName').classList.toggle('editable', canEditBot);
+  $('#botEditNameBtn').classList.toggle('hidden', !canEditBot);
+  $('#botSub').textContent = topIsRed ? 'ฝ่าย B • เดินหลัง' : 'ฝ่าย A • เดินก่อน';
+  $('#botTurnTag').classList.toggle('hidden', vs.turn !== botSide);
+  $('#botPlayerBar').classList.toggle('active-turn', vs.turn === botSide && app.status === 'playing');
+  $('#botReadyTag').classList.toggle('hidden', !waitMatch);
+  $('#botReadyTag').textContent = (topIsRed ? blackReady : redReady) ? 'พร้อม' : 'รอพร้อม';
+  $('#botReadyTag').classList.toggle('ok', topIsRed ? blackReady : redReady);
+
+  // Match Wait Banner
+  $('#matchWaitBanner').classList.toggle('hidden', !waitMatch);
+  if (waitMatch) {
+    const both = redReady && blackReady && app.room.seats.red && app.room.seats.black;
+    $('#matchWaitText').textContent = both ? 'ทั้งสองฝ่ายพร้อมแล้ว! Host กดเริ่มแข่งได้เลย' : 'โหมดแข่งขัน: รอผู้เล่น A และ B กดพร้อม';
+    $('#readyMatchBtn').classList.toggle('hidden', !app.room.me?.seat);
+    $('#readyMatchBtn').textContent = app.room.me?.ready ? '✓ พร้อมแล้ว' : '○ กดพร้อม';
+    $('#startMatchBtn').classList.toggle('hidden', !isHost());
+    $('#startMatchBtn').disabled = !both;
+  }
+
+  // Host Offline / Takeover Banner
+  updateHostOfflineBanner();
+
+  // Draw Rules Banner
+  const chrono = Core.chronologyMoves(app.lines, vs.lineId, vs.pointer);
+  const audit = Core.rulesAuditTimeline(chrono);
+  const showRule = !app.setupMode && (audit.count16 > 0 || audit.repeat >= 2);
+  $('#ruleBanner').classList.toggle('hidden', !showRule);
+  if (showRule) {
+    $('#ruleBanner').textContent = `กฎเสมอ: นับ 16 ก้าว ${Math.min(32, audit.count16)}/32 • ตำแหน่งซ้ำ ${audit.repeat}/3`;
+  }
+
+  // Draw Offer Banner
+  const offer = online ? app.room.decision?.offer : null;
+  const showOffer = !!offer && app.status === 'playing';
+  $('#decisionBanner').classList.toggle('hidden', !showOffer);
+  if (showOffer) {
+    const mine = offer.byMemberId === app.room.me?.memberId;
+    const canAnswer = !mine && (!!app.room.me?.seat || (priv && app.mode === 'practice'));
+    $('#decisionText').textContent = mine ? 'คุณส่งคำขอเสมอแล้ว รออีกฝ่ายตอบรับ...' : `${offer.byName} ขอเสมอ — คุณต้องการยอมรับหรือไม่?`;
+    $('#acceptDrawBtn').classList.toggle('hidden', !canAnswer);
+    $('#declineDrawBtn').classList.toggle('hidden', !canAnswer);
+    $('#withdrawDrawBtn').classList.toggle('hidden', !mine);
+  }
+
+  // Result Banner
+  const showResult = !app.setupMode && app.status === 'finished' && !!app.result;
+  $('#resultBanner').classList.toggle('hidden', !showResult);
+  if (showResult) $('#resultBannerText').textContent = `🏆 จบเกม: ${app.result}`;
+
+  // Game Decision Buttons (3 separate buttons)
+  const canDecide = !app.setupMode && app.status === 'playing' && (!online || (app.room.sessionStarted && (!!app.room.me?.seat || (priv && app.mode === 'practice'))));
+  ['#deskNewGameBtn', '#mobNewGameBtn'].forEach(s => $(s).disabled = !priv);
+  ['#deskDrawBtn', '#mobDrawBtn'].forEach(s => $(s).disabled = !canDecide || !!offer);
+  ['#deskResignBtn', '#mobResignBtn'].forEach(s => $(s).disabled = !canDecide);
+  ['#undoBtn', '#mobUndoBtn'].forEach(s => $(s).disabled = !priv || app.mode === 'match' || (vs.pointer < 0 && !app.pendingCapture));
+
+  renderHistory();
+  renderAnnotations();
+  renderClocks();
+  updateBoardSize();
+  if (!opts.skipBoard) renderBoard();
+}
+
+export function renderHistory() {
+  const curLineId = viewLineId();
+  const curPtr = viewPointer();
+
+  const tabs = $('#lineTabs');
+  tabs.innerHTML = Object.values(app.lines).map(l =>
+    `<button class="line-tab ${l.id === curLineId ? 'active' : ''}" data-lid="${l.id}">${l.id === 'main' ? '● ' : '⑂ '}${escapeHtml(l.name)} (${l.moves.length})</button>`
+  ).join('');
+  $$('#lineTabs .line-tab').forEach(b => b.onclick = () => selectLine(b.dataset.lid));
+
+  const path = Core.buildHistoryPath(app.lines, curLineId);
+  const list = $('#movesList');
+  list.innerHTML = '';
+
+  let activeIdx = 0;
+  if (curPtr >= 0) {
+    const found = path.findIndex(x => x.lineId === curLineId && x.pointer === curPtr);
+    activeIdx = found >= 0 ? found + 1 : path.length;
+  } else {
+    const l = app.lines[curLineId];
+    if (l && l.parentLineId) {
+      const found = path.findIndex(x => x.lineId === l.parentLineId && x.pointer === l.parentPointer);
+      activeIdx = found >= 0 ? found + 1 : 0;
+    }
+  }
+
+  if (!path.length) {
+    list.innerHTML = '<div style="padding:22px;text-align:center;color:var(--text-muted);font-size:12px;">ยังไม่มีบันทึกการเดินหมาก</div>';
+  } else {
+    // Also show root-level variations branching before move 1 (parentPointer === -1)
+    const rootBranches = Object.values(app.lines).filter(l => l.parentLineId === curLineId && l.parentPointer === -1 && l.id !== curLineId);
+    rootBranches.forEach(ch => {
+      const chBtn = document.createElement('button');
+      chBtn.className = 'move-branch-chip';
+      chBtn.textContent = `⑂ ${ch.name} (แยกตาที่ 1 • ${ch.moves.length} ตา)`;
+      chBtn.onclick = () => selectLine(ch.id);
+      list.appendChild(chBtn);
+    });
+
+    for (let i = 0; i < path.length; i += 2) {
+      const row = document.createElement('div');
+      row.className = 'move-row';
+      const no = document.createElement('div');
+      no.className = 'move-no';
+      no.textContent = (Math.floor(i / 2) + 1) + '.';
+      row.appendChild(no);
+
+      [i, i + 1].forEach(k => {
+        const item = path[k];
+        if (!item) { row.appendChild(document.createElement('div')); return; }
+        const btn = document.createElement('button');
+        btn.className = 'move-btn' + (k + 1 === activeIdx ? ' active' : '');
+        btn.innerHTML = `<span>${escapeHtml(item.move.notation)}</span><span style="color:var(--accent-coach);">${escapeHtml(item.move.badge || '')}</span>`;
+        btn.onclick = () => navigateTo(item.lineId, item.pointer);
+        row.appendChild(btn);
+      });
+      list.appendChild(row);
+
+      for (let k = i; k < Math.min(i + 2, path.length); k++) {
+        const item = path[k];
+        if (item.move.comment) {
+          const note = document.createElement('div');
+          note.className = 'move-comment-note';
+          note.textContent = item.move.comment;
+          list.appendChild(note);
+        }
+        const children = Object.values(app.lines).filter(l => l.parentLineId === item.lineId && l.parentPointer === item.pointer && l.id !== curLineId);
+        children.forEach(ch => {
+          const chBtn = document.createElement('button');
+          chBtn.className = 'move-branch-chip';
+          chBtn.textContent = `⑂ ${ch.name} (${ch.moves.length} ตา)`;
+          chBtn.onclick = () => selectLine(ch.id);
+          list.appendChild(chBtn);
+        });
+      }
+    }
+  }
+
+  $('#historySlider').max = String(path.length);
+  $('#historySlider').value = String(activeIdx);
+
+  const curMove = curPtr >= 0 ? app.lines[curLineId]?.moves[curPtr] : null;
+  $('#moveCommentInput').value = curMove?.comment || '';
+  $('#moveCommentInput').disabled = !curMove;
+  $('#saveMoveCommentBtn').disabled = !curMove;
+  $$('.badge-opt').forEach(b => {
+    b.disabled = !curMove;
+    b.classList.toggle('active', !!curMove && curMove.badge === b.dataset.badge);
+  });
+}
+
+function selectLine(lineId) {
+  if (!app.lines[lineId]) return;
+  const line = app.lines[lineId];
+  navigateTo(lineId, line.moves.length - 1);
+}
+
+function navigateTo(lineId, pointer) {
+  const line = app.lines[lineId];
+  if (!line) return;
+  const ptr = Math.max(-1, Math.min(line.moves.length - 1, pointer));
+  if (app.room.online) {
+    if (!isPrivileged()) return toast('เฉพาะ Host/Coach สามารถเลื่อนดูประวัติร่วมกันได้', 'err');
+    if (!app.coachMode.active) wsSend({ type: 'toggle_coach', active: true });
+    app.coachMode = { active: true, lineId, pointer: ptr };
+    wsSend({ type: 'coach_navigate', lineId, pointer: ptr });
+    renderAll();
+  } else {
+    if (app.coachMode.active) {
+      app.coachMode = { active: true, lineId, pointer: ptr };
+    } else {
+      app.activeLineId = lineId;
+      app.pointer = ptr;
+      if (ptr < 0) {
+        app.board = line.baseBoard.slice();
+        app.turn = line.baseTurn;
+        app.lastMove = null;
+      } else {
+        const m = line.moves[ptr];
+        app.board = m.afterBoard.slice();
+        app.turn = m.turnAfter;
+        app.lastMove = { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] };
+      }
+    }
+    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+    renderAll();
+  }
+}
+
+function jumpHistoryStep(delta) {
+  const path = Core.buildHistoryPath(app.lines, viewLineId());
+  const curIdx = Number($('#historySlider').value) || 0;
+  jumpHistoryIndex(Math.max(0, Math.min(path.length, curIdx + delta)));
+}
+
+function jumpHistoryIndex(idx) {
+  const path = Core.buildHistoryPath(app.lines, viewLineId());
+  const n = Math.max(0, Math.min(path.length, idx));
+  if (n === 0) navigateTo('main', -1);
+  else navigateTo(path[n - 1].lineId, path[n - 1].pointer);
+}
+
+function formatClock(ms) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function renderClocks() {
+  if (app.screen === 'game' && app.room.online && !app.room.hostOnline && !isHost()) {
+    updateHostOfflineBanner();
+  }
+  const c = app.room.clock;
+  if (!app.room.online || !c || c.type === 'none') {
+    if ($('#topClock')) { $('#topClock').textContent = '∞'; $('#topClock').className = 'clock-box'; }
+    if ($('#botClock')) { $('#botClock').textContent = '∞'; $('#botClock').className = 'clock-box'; }
+    return;
+  }
+  const now = Date.now() + app.room.serverOffsetMs;
+  const running = !c.paused && app.room.sessionStarted && app.status === 'playing' && !app.coachMode.active && c.runningSince > 0;
+  const elapsed = running ? Math.max(0, now - c.runningSince) : 0;
+  const redMs = app.turn === 'red' ? Math.max(0, c.redMs - elapsed) : c.redMs;
+  const blackMs = app.turn === 'black' ? Math.max(0, c.blackMs - elapsed) : c.blackMs;
+
+  const topMs = app.flipped ? redMs : blackMs;
+  const botMs = app.flipped ? blackMs : redMs;
+  const topActive = running && app.turn === (app.flipped ? 'red' : 'black');
+  const botActive = running && app.turn === (app.flipped ? 'black' : 'red');
+
+  $('#topClock').textContent = formatClock(topMs);
+  $('#botClock').textContent = formatClock(botMs);
+  $('#topClock').className = 'clock-box' + (topActive ? ' active' : '') + (topActive && topMs <= 10000 ? ' low' : '');
+  $('#botClock').className = 'clock-box' + (botActive ? ' active' : '') + (botActive && botMs <= 10000 ? ' low' : '');
+
+  const activeMs = app.turn === 'red' ? redMs : blackMs;
+  if (running && activeMs > 0 && activeMs <= 10000) {
+    const s = Math.ceil(activeMs / 1000);
+    if (s !== lastTickSec) { lastTickSec = s; playWoodSound('tick'); }
+  } else {
+    lastTickSec = -1;
+  }
+}
+
+// ================= NAVIGATION & MODES =================
+export function enterWorkspace() {
+  app.screen = 'game';
+  $('#hubScreen').classList.add('hidden');
+  $('#gameScreen').classList.remove('hidden');
+  renderAll();
+  requestAnimationFrame(updateBoardSize);
+}
+
+export function leaveToHub() {
+  disconnectRoomWS(true);
+  document.body.classList.remove('mobile-history-open', 'coach-mode', 'coach-drawing');
+  app.screen = 'hub';
+  $('#gameScreen').classList.add('hidden');
+  $('#hubScreen').classList.remove('hidden');
+  checkResumeCard();
+}
+
+export function toggleTheme() {
+  app.theme = app.theme === 'daylight' ? 'dark' : 'daylight';
+  localStorage.setItem('ntmto_theme', app.theme);
+  applyThemeAndPalette();
+}
+
+function toggleSound() {
+  app.soundOn = !app.soundOn;
+  localStorage.setItem('ntmto_sound', app.soundOn ? 'on' : 'off');
+  applyThemeAndPalette();
+  if (app.soundOn) playWoodSound('move');
+}
+
+function toggleCoachMode() {
+  if (!isPrivileged()) return;
+  if (app.mode === 'match' && app.status === 'playing') return toast('ไม่อนุญาตเปิดโหมดสอนระหว่างการแข่งขัน', 'err');
+  const next = !app.coachMode.active;
+  if (app.room.online) {
+    wsSend({ type: 'toggle_coach', active: next });
+  } else {
+    app.coachMode = { active: next, lineId: app.activeLineId, pointer: app.pointer };
+    app.coachTool = 'move';
+    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+    renderAll();
+  }
+}
+
+export function toggleSetupMode() {
+  if (!isPrivileged()) return;
+  app.setupMode = !app.setupMode;
+  if (app.setupMode) {
+    app.coachMode.active = false;
+    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+    $('#setupTurnSelect').value = app.turn;
+  }
+  renderAll();
+}
+
+function checkResumeCard() {
+  const saved = loadSavedSession();
+  if (saved) {
+    $('#hubResumeBar').classList.remove('hidden');
+    $('#hubResumeText').textContent = `ห้อง ${saved.code} (${saved.name || ''})`;
+  } else {
+    $('#hubResumeBar').classList.add('hidden');
+  }
+}
+
+// ================= PWA REGISTRATION & INSTALL =================
+async function triggerPwaInstall() {
+  if (!app.pwaPrompt) return;
+  app.pwaPrompt.prompt();
+  try { await app.pwaPrompt.userChoice; } catch (_) {}
+  app.pwaPrompt = null;
+  $('#hubInstallBtn')?.classList.add('hidden');
+}
+
+function setupPWA() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    app.pwaPrompt = e;
+    $('#hubInstallBtn')?.classList.remove('hidden');
+  });
+  window.addEventListener('appinstalled', () => {
+    app.pwaPrompt = null;
+    $('#hubInstallBtn')?.classList.add('hidden');
+    toast('ติดตั้งแอป Mahos Trang ลงเครื่องเรียบร้อย', 'ok');
+  });
+}
+
+// ================= WIRE HOOKS & BIND EVENTS =================
+hooks.renderAll = renderAll;
+hooks.renderHistory = renderHistory;
+hooks.renderClocks = renderClocks;
+hooks.enterWorkspace = enterWorkspace;
+hooks.leaveToHub = leaveToHub;
+hooks.toggleTheme = toggleTheme;
+hooks.toggleSetupMode = toggleSetupMode;
+hooks.openInviteModal = openInviteModal;
+hooks.triggerPwaInstall = triggerPwaInstall;
+hooks.wsSend = wsSend;
+
+function bindEvents() {
+  // Hub events
+  $('#hubInstallBtn').onclick = triggerPwaInstall;
+  $('#hubThemeBtn').onclick = toggleTheme;
+  $('#themeTopBtn').onclick = toggleTheme;
+  $('#hubSoundBtn').onclick = toggleSound;
+  $('#soundTopBtn').onclick = toggleSound;
+  $('#paletteSelect').onchange = () => {
+    app.palette = $('#paletteSelect').value;
+    localStorage.setItem('ntmto_palette', app.palette);
+    applyThemeAndPalette();
+  };
+
+  $('#hubStartPracticeBtn').onclick = () => {
+    app.room.online = false;
+    app.mode = 'practice';
+    app.setupMode = false;
+    app.playerA = $('#hubNameInput').value.trim() || 'ผู้เล่น A';
+    enterWorkspace();
+  };
+  $('#hubCreateOnlineBtn').onclick = () => createOnlineRoom({ mode: 'practice' });
+  $('#hubMatchBtn').onclick = openMatchCreateModal;
+  $('#hubSetupBtn').onclick = () => {
+    app.room.online = false;
+    app.mode = 'practice';
+    app.setupMode = true;
+    enterWorkspace();
+  };
+  $('#hubImportBtn').onclick = () => openTxtModal('import');
+  $('#hubJoinBtn').onclick = () => joinOnlineRoom(
+    $('#hubCodeInput').value,
+    $('#hubNameInput').value,
+    $('#hubJoinObserver').checked ? 'observer' : 'player'
+  );
+  $('#hubCodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#hubJoinBtn').click(); });
+
+  $('#hubResumeBtn').onclick = () => {
+    const saved = loadSavedSession();
+    if (saved) resumeSavedRoom(saved);
+  };
+  $('#hubForgetBtn').onclick = () => { clearSavedSession(); checkResumeCard(); };
+
+  // Topbar events
+  $('#backHubBtn').onclick = leaveToHub;
+  $('#goOnlineBtn').onclick = () => createOnlineRoom({ mode: 'practice', fromCurrentBoard: true });
+  $('#inviteBtn').onclick = openInviteModal;
+  $('#membersBtn').onclick = openMembersModal;
+  $('#meetBtn').onclick = () => {
+    if (app.room.meetUrl) window.open(app.room.meetUrl, '_blank');
+    else openInviteModal();
+  };
+  $('#setupTopBtn').onclick = toggleSetupMode;
+  $('#txtTopBtn').onclick = () => openTxtModal('export');
+  $('#moreTopBtn').onclick = openMoreModal;
+
+  // Claim Host button when Host is offline > 30s
+  $('#claimHostBtn').onclick = () => wsSend({ type: 'seat_action', action: 'claim_host' });
+
+  // Coach mode & drawing tools
+  $('#coachToggleBtn').onclick = toggleCoachMode;
+  $('#mobCoachBtn').onclick = toggleCoachMode;
+  $$('[data-ctool]').forEach(b => b.onclick = () => {
+    app.coachTool = b.dataset.ctool;
+    $$('[data-ctool]').forEach(x => x.classList.toggle('active', x === b));
+    renderAll();
+  });
+  $$('[data-ccolor]').forEach(b => b.onclick = () => {
+    app.coachColor = b.dataset.ccolor;
+    $$('[data-ccolor]').forEach(x => x.classList.toggle('active', x === b));
+  });
+  $('#annoUndoBtn').onclick = () => {
+    const k = nodeKey();
+    if (app.annoUndo[k]?.length) {
+      app.annotationSets[k] = app.annoUndo[k].pop();
+      pushAnnotations();
+    }
+  };
+  $('#annoClearBtn').onclick = () => {
+    app.annotationSets[nodeKey()] = [];
+    pushAnnotations();
+  };
+
+  // Setup tools
+  $$('[data-stool]').forEach(b => b.onclick = () => {
+    app.setupTool = b.dataset.stool;
+    $$('[data-stool]').forEach(x => x.classList.toggle('active', x === b));
+  });
+  $('#setupClearBtn').onclick = () => { app.board = Array(32).fill(0); renderBoard(); };
+  $('#setupDoneBtn').onclick = () => {
+    const turn = $('#setupTurnSelect').value;
+    app.setupMode = false;
+    if (app.room.online) {
+      wsSend({ type: 'reset_board', board: app.board.slice(), turn });
+    } else {
+      app.turn = turn;
+      app.lines = { main: Core.newLine('main', 'แนวหลัก', app.board, turn) };
+      app.activeLineId = 'main';
+      app.pointer = -1;
+      app.lastMove = null;
+      app.status = 'playing';
+      app.result = '';
+      renderAll();
+    }
+    toast('ตั้งตำแหน่งหมากเรียบร้อย', 'ok');
+  };
+
+  // Board controls & 3 Separate Game Decision Buttons
+  const doUndo = () => {
+    if (app.pendingCapture) { app.pendingCapture = null; app.selected = null; app.legalTargets = []; renderBoard(); return; }
+    if (app.room.online) wsSend({ type: 'undo' });
+    else jumpHistoryStep(-1);
+  };
+  const doFlip = () => { app.manualFlip = true; app.flipped = !app.flipped; renderAll(); };
+  $('#undoBtn').onclick = doUndo;
+  $('#mobUndoBtn').onclick = doUndo;
+  $('#flipBtn').onclick = doFlip;
+  $('#mobFlipBtn').onclick = doFlip;
+  $('#mobHistoryBtn').onclick = () => {
+    document.body.classList.toggle('mobile-history-open');
+    $('#closeMobileHistoryBtn').classList.toggle('hidden', !document.body.classList.contains('mobile-history-open'));
+  };
+  $('#closeMobileHistoryBtn').onclick = () => {
+    document.body.classList.remove('mobile-history-open');
+    $('#closeMobileHistoryBtn').classList.add('hidden');
+  };
+
+  $('#deskNewGameBtn').onclick = confirmNewGame;
+  $('#mobNewGameBtn').onclick = confirmNewGame;
+  $('#bannerResetBtn').onclick = confirmNewGame;
+  $('#bannerTxtBtn').onclick = () => openTxtModal('export');
+  $('#deskDrawBtn').onclick = confirmDraw;
+  $('#mobDrawBtn').onclick = confirmDraw;
+  $('#deskResignBtn').onclick = confirmResign;
+  $('#mobResignBtn').onclick = confirmResign;
+
+  // Online Draw Responses & Match Ready
+  $('#acceptDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'accept-draw' });
+  $('#declineDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'decline-draw' });
+  $('#withdrawDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'withdraw-draw' });
+  $('#readyMatchBtn').onclick = () => wsSend({ type: 'seat_action', action: 'ready' });
+  $('#startMatchBtn').onclick = () => wsSend({ type: 'seat_action', action: 'start_match' });
+
+  // Replay Controls
+  $('#navStartBtn').onclick = () => jumpHistoryIndex(0);
+  $('#navPrevBtn').onclick = () => jumpHistoryStep(-1);
+  $('#navNextBtn').onclick = () => jumpHistoryStep(1);
+  $('#navEndBtn').onclick = () => jumpHistoryIndex(Core.buildHistoryPath(app.lines, viewLineId()).length);
+  $('#historySlider').oninput = (e) => jumpHistoryIndex(Number(e.target.value));
+  $('#navPlayBtn').onclick = () => {
+    if (app.replayTimer) {
+      clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').textContent = '▶'; return;
+    }
+    const path = Core.buildHistoryPath(app.lines, viewLineId());
+    if (!path.length) return;
+    if (Number($('#historySlider').value) >= path.length) jumpHistoryIndex(0);
+    $('#navPlayBtn').textContent = 'Ⅱ';
+    app.replayTimer = setInterval(() => {
+      const cur = Number($('#historySlider').value);
+      if (cur >= path.length) {
+        clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').textContent = '▶'; return;
+      }
+      jumpHistoryIndex(cur + 1);
+    }, 780);
+  };
+
+  // Move comment & badge editor
+  const saveMeta = (badgeVal) => {
+    const lid = viewLineId(), ptr = viewPointer();
+    const m = app.lines[lid]?.moves[ptr];
+    if (!m) return;
+    if (badgeVal !== undefined) m.badge = m.badge === badgeVal ? '' : badgeVal;
+    m.comment = $('#moveCommentInput').value.trim();
+    renderHistory();
+    if (app.room.online && isPrivileged()) {
+      wsSend({ type: 'move_meta', lineId: lid, pointer: ptr, comment: m.comment, badge: m.badge });
+    }
+    toast('บันทึกหมายเหตุตาเดินแล้ว', 'ok');
+  };
+  $('#saveMoveCommentBtn').onclick = () => saveMeta();
+  $$('.badge-opt').forEach(b => b.onclick = () => saveMeta(b.dataset.badge));
+
+  // Player Name Editing on Top & Bottom Player Bars
+  const triggerSeatRename = (barPos) => {
+    const side = (barPos === 'top') ? (app.flipped ? 'red' : 'black') : (app.flipped ? 'black' : 'red');
+    if (!canEditSeatName(side)) return;
+    const sideLabel = side === 'red' ? 'ฝ่าย A' : 'ฝ่าย B';
+    openRenameModal({
+      side,
+      currentName: getSeatDisplayName(side),
+      title: `✎ แก้ไขชื่อผู้เล่น (${sideLabel})`
+    });
+  };
+  $('#topEditNameBtn').onclick = (e) => { e.stopPropagation(); triggerSeatRename('top'); };
+  $('#botEditNameBtn').onclick = (e) => { e.stopPropagation(); triggerSeatRename('bot'); };
+  $('#topName').onclick = () => triggerSeatRename('top');
+  $('#botName').onclick = () => triggerSeatRename('bot');
+  $('#hubNameInput').addEventListener('change', () => {
+    const v = $('#hubNameInput').value.trim();
+    if (v) localStorage.setItem(NAME_KEY, v);
+  });
+
+  window.addEventListener('resize', () => { updateBoardSize(); if (app.screen === 'game') renderAll({ skipBoard: true }); });
+  window.addEventListener('orientationchange', () => setTimeout(() => { updateBoardSize(); if (app.screen === 'game') renderAll(); }, 180));
+
+  // Reconnect WebSocket immediately when mobile returns from background
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && app.room.online) {
+      if (!app.room.ws || app.room.ws.readyState !== WebSocket.OPEN) {
+        connectRoomWS();
+      } else {
+        wsSend({ type: 'ping', clientTime: Date.now() });
+      }
+    }
+  });
+
+  bindBoardPointer();
+  bindAnnotationPointer();
+}
+
+// ================= BOOT & AUTO-REJOIN =================
+async function boot() {
+  const savedLocalName = localStorage.getItem(NAME_KEY);
+  if (savedLocalName && $('#hubNameInput')) {
+    $('#hubNameInput').value = savedLocalName;
+    app.playerA = savedLocalName;
+  }
+
+  buildBoardGrid();
+  applyThemeAndPalette();
+  bindEvents();
+  setupPWA();
+  setInterval(renderClocks, 200);
+  checkResumeCard();
+
+  // Phase 2.5 Auto-Rejoin on Page Refresh / Deep Link (?room=XXXXXX)
+  const urlRoom = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+  const saved = loadSavedSession();
+
+  if (urlRoom) {
+    $('#hubCodeInput').value = urlRoom;
+    if (saved && saved.code === urlRoom) {
+      const ok = await resumeSavedRoom(saved, { silentFail: true });
+      if (ok) return;
+    }
+    setTimeout(() => openDirectJoinDialog(urlRoom), 100);
+  }
+}
+
+boot();
