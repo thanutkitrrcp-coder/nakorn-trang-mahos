@@ -5,7 +5,8 @@ import * as Core from '/mahos-core.js';
 import {
   app, hooks, $, $$, NAME_KEY, toast, escapeHtml,
   isHost, isPrivileged, getSeatDisplayName, canEditSeatName,
-  viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette, ico, setMoveHints
+  viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette, ico, setMoveHints,
+  PALETTE_ORDER, PALETTE_NAMES, activePalette, choosePalette
 } from './state.js';
 import { playWoodSound, playSound, haptic } from './audio.js';
 import {
@@ -736,11 +737,8 @@ function bindEvents() {
 
   // Left Rail Icon Quick Controls
   if ($('#railPaletteBtn')) $('#railPaletteBtn').onclick = () => {
-    const order = ['neo', 'pearl', 'classic', 'blue', 'green'];
-    app.palette = order[(order.indexOf(app.palette) + 1) % order.length];
-    localStorage.setItem('ntmto_v55_palette', app.palette);
-    applyThemeAndPalette();
-    toast('เปลี่ยนชุดสีตัวหมากแล้ว');
+    const next = PALETTE_ORDER[(PALETTE_ORDER.indexOf(activePalette()) + 1) % PALETTE_ORDER.length];
+    if (choosePalette(next)) toast(app.room.online ? `เปลี่ยนสีตัวหมากทั้งห้องเป็น ${PALETTE_NAMES[next]}` : 'เปลี่ยนชุดสีตัวหมากแล้ว');
   };
   if ($('#railHintsBtn')) $('#railHintsBtn').onclick = () => {
     if (app.mode === 'match') return toast('โหมดแข่งขันปิดจุดช่วยเดิน', 'err');

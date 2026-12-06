@@ -5,7 +5,8 @@ import * as Core from '/mahos-core.js';
 import {
   app, hooks, $, $$, toast, escapeHtml, openModal, closeModal,
   isHost, isPrivileged, getSeatExportName, syncSavedLocalName,
-  applyThemeAndPalette, ico, setMoveHints
+  applyThemeAndPalette, ico, setMoveHints,
+  PALETTE_ORDER, PALETTE_NAMES, activePalette, choosePalette, canChoosePalette
 } from './state.js';
 import { renderQrToCanvas } from './qr.js';
 import { renderBoard } from './board.js';
@@ -347,21 +348,20 @@ export function openMoreModal() {
       <label class="menu-field">${ico('sound')} ความดังเสียง <span id="mVolumeVal">${Math.round(app.volume * 100)}%</span>${app.soundOn ? '' : ' (ปิดเสียงอยู่)'}
         <input id="mVolume" type="range" min="0" max="100" step="5" value="${Math.round(app.volume * 100)}" style="width:100%;margin-top:4px;accent-color:#38e8ff;">
       </label>
-      <label class="menu-field">${ico('palette')} สีตัวหมาก
-        <select id="mPalette" class="select" style="margin-top:4px;">
-          <option value="neo">นีโออารีน่า (แดงเพลิง/ฟ้าไซเบอร์)</option>
-          <option value="pearl">ขาวมุก (แดง/ขาวมุก)</option>
-          <option value="classic">คลาสสิก (แดง/กราไฟต์)</option>
-          <option value="blue">คราม (น้ำเงิน/ครีม)</option>
-          <option value="green">มรกต (เขียว/ครีม)</option>
+      <label class="menu-field">${ico('palette')} สีตัวหมาก${app.room.online ? (canChoosePalette() ? ' (เปลี่ยนให้ทั้งห้อง)' : ' (ครูเป็นผู้เลือก)') : ''}
+        <select id="mPalette" class="select" style="margin-top:4px;"${canChoosePalette() ? '' : ' disabled'}>
+          ${PALETTE_ORDER.map(id => `<option value="${id}">${PALETTE_NAMES[id]}</option>`).join('')}
         </select>
       </label>
     </div>
   `);
-  $('#mPalette').value = app.palette;
+  $('#mPalette').value = activePalette();
   $('#mVolume').oninput = () => { app.volume = Number($('#mVolume').value) / 100; $('#mVolumeVal').textContent = $('#mVolume').value + '%'; };
   $('#mVolume').onchange = () => { localStorage.setItem('ntmto_volume', String(app.volume)); playSound('move'); };
-  $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_v55_palette', app.palette); applyThemeAndPalette(); };
+  $('#mPalette').onchange = () => {
+    if (!choosePalette($('#mPalette').value)) $('#mPalette').value = activePalette();
+    else if (app.room.online) toast('เปลี่ยนสีตัวหมากให้ทั้งห้องแล้ว', 'ok');
+  };
   if ($('#mResign')) { $('#mResign').disabled = !g.resignNow; $('#mResign').onclick = () => { closeModal(); confirmResign(); }; }
   if ($('#mNewGame')) { $('#mNewGame').disabled = !g.newGameNow; $('#mNewGame').onclick = () => { closeModal(); confirmNewGame(); }; }
   if ($('#mRenameMe')) $('#mRenameMe').onclick = () => openRenameModal({ targetMemberId: app.room.me?.memberId, currentName: app.room.me?.name || '', title: '✎ แก้ไขชื่อของคุณ' });

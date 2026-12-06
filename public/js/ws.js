@@ -3,7 +3,8 @@
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
-  app, hooks, $, RESUME_KEY, toast, closeModal, viewState
+  app, hooks, $, RESUME_KEY, toast, closeModal, viewState,
+  PALETTES, PALETTE_NAMES, applyThemeAndPalette, isPrivileged
 } from './state.js';
 import {
   showLaser, renderDraftShape, applyRemoteHop, clearRemoteHop, animateMovePath
@@ -120,6 +121,8 @@ export function disconnectRoomWS(clearOnline = true) {
   }
   if (clearOnline) {
     app.room.online = false;
+    app.room.palette = ''; // back to the person's own colours outside the room
+    applyThemeAndPalette();
     app.room.code = '';
     app.room.token = '';
     app.room.memberId = '';
@@ -153,6 +156,13 @@ export function applyServerRoom(r, opts = {}) {
   app.room.hostOfflineSince = r.hostOfflineSince || 0;
   app.room.participants = r.participants || [];
   app.room.meetUrl = r.meetUrl || '';
+  // v5.7.1: the room's piece colours follow the teacher on every screen
+  const prevPalette = app.room.palette;
+  app.room.palette = PALETTES[r.palette] ? r.palette : '';
+  applyThemeAndPalette(); // also refreshes the colour button lock if this person's role changed
+  if (prevPalette && app.room.palette && app.room.palette !== prevPalette && !isPrivileged()) {
+    toast(`ครูเปลี่ยนสีตัวหมากเป็น ${PALETTE_NAMES[app.room.palette]}`);
+  }
   app.room.joinPolicy = r.joinPolicy || 'choose';
   app.room.sessionStarted = !!r.sessionStarted;
   app.room.decision = r.decision || { offer: null };
@@ -346,6 +356,7 @@ export async function createOnlineRoom({ mode = 'practice', clock = { type: 'non
       body.lastMove = app.lastMove;
       body.annotationSets = app.annotationSets;
     }
+    body.palette = app.palette; // v5.7.1: the teacher's colours become the room's colours
     const resp = await fetch('/api/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

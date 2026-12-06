@@ -13,6 +13,14 @@ export const PALETTES = {
   blue:    { aL:'#5f92ca', aB:'#2d5b8e', aD:'#1a385a', bL:'#f5ecd7', bB:'#dfd0b2', bD:'#a89673' },
   green:   { aL:'#5ea181', aB:'#2f6d51', aD:'#1a4230', bL:'#f5ecd7', bB:'#dfd0b2', bD:'#a89673' }
 };
+export const PALETTE_ORDER = ['neo', 'pearl', 'classic', 'blue', 'green'];
+export const PALETTE_NAMES = {
+  neo: 'นีโออารีน่า (แดงเพลิง/ฟ้าไซเบอร์)',
+  pearl: 'ขาวมุก (แดง/ขาวมุก)',
+  classic: 'คลาสสิก (แดง/กราไฟต์)',
+  blue: 'คราม (น้ำเงิน/ครีม)',
+  green: 'มรกต (เขียว/ครีม)'
+};
 
 export const $ = (s) => document.querySelector(s);
 export const $$ = (s) => [...document.querySelectorAll(s)];
@@ -103,6 +111,7 @@ export const app = {
     hostOfflineSince: 0,
     participants: [],
     meetUrl: '',
+    palette: '',               // v5.7.1: the room's piece colours (set by the teacher, same on every screen)
     joinPolicy: 'choose',
     sessionStarted: true,
     decision: { offer: null },
@@ -254,10 +263,37 @@ export function cellToScreenRC(idx) {
   return app.flipped ? [7 - r, 7 - c] : [r, c];
 }
 
+// v5.7.1: in an online room everyone sees the room's colours; alone, each person's own choice.
+export function activePalette() {
+  if (app.room.online && PALETTES[app.room.palette]) return app.room.palette;
+  return PALETTES[app.palette] ? app.palette : 'neo';
+}
+
+// Students in a room cannot change the colours: the teacher's choice is the room's choice.
+export function canChoosePalette() {
+  return !app.room.online || isPrivileged();
+}
+
+export function choosePalette(id) {
+  if (!PALETTES[id]) return false;
+  if (!canChoosePalette()) {
+    toast('ครูเป็นผู้เลือกสีตัวหมากของห้องนี้', 'err');
+    return false;
+  }
+  app.palette = id; // also remembered as the teacher's own choice for solo play
+  localStorage.setItem('ntmto_v55_palette', id);
+  if (app.room.online) {
+    app.room.palette = id; // shown at once; the server sends it to everyone in the room
+    hooks.wsSend({ type: 'seat_action', action: 'set_palette', palette: id });
+  }
+  applyThemeAndPalette();
+  return true;
+}
+
 export function applyThemeAndPalette() {
   document.body.classList.toggle('daylight', app.theme === 'daylight');
   document.body.classList.toggle('match-focus', app.matchFocus);
-  const pal = PALETTES[app.palette] || PALETTES.neo;
+  const pal = PALETTES[activePalette()];
   const st = document.documentElement.style;
   st.setProperty('--piece-a-light', pal.aL);
   st.setProperty('--piece-a-base', pal.aB);
@@ -274,6 +310,11 @@ export function applyThemeAndPalette() {
   }
   if ($('#railHintsBtn')) $('#railHintsBtn').classList.toggle('active', !!app.moveHints);
   if ($('#railFocusBtn')) $('#railFocusBtn').classList.toggle('active', !!app.matchFocus);
+  if ($('#railPaletteBtn')) {
+    const locked = !canChoosePalette();
+    $('#railPaletteBtn').classList.toggle('locked', locked);
+    $('#railPaletteBtn').title = locked ? 'ครูเป็นผู้เลือกสีตัวหมากของห้องนี้' : 'เปลี่ยนสีตัวหมาก (กดซ้ำเพื่อวนสี)';
+  }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', app.theme === 'daylight' ? '#f3efe6' : '#050c18');
 }
