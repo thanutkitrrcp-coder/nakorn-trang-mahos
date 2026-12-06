@@ -6,7 +6,7 @@ import {
   app, hooks, $, $$, toast, escapeHtml, openModal, closeModal,
   isHost, isPrivileged, getSeatExportName, syncSavedLocalName,
   applyThemeAndPalette, ico, setMoveHints,
-  PALETTE_ORDER, PALETTE_NAMES, activePalette, choosePalette, canChoosePalette
+  PALETTE_ORDER, PALETTE_NAMES, activePalette, choosePalette, canChoosePalette, viewState
 } from './state.js';
 import { renderQrToCanvas } from './qr.js';
 import { renderBoard } from './board.js';
@@ -353,8 +353,12 @@ export function openMoreModal() {
           ${PALETTE_ORDER.map(id => `<option value="${id}">${PALETTE_NAMES[id]}</option>`).join('')}
         </select>
       </label>
+      <div class="menu-section">ช่วยปรับปรุงแอป</div>
+      ${row('mFeedback', 'feedback', 'แจ้งปัญหา / ข้อเสนอแนะ')}
+      <div class="menu-version">เวอร์ชัน ${escapeHtml(Core.APP_VERSION)}</div>
     </div>
   `);
+  $('#mFeedback').onclick = () => { closeModal(); openFeedbackModal(); };
   $('#mPalette').value = activePalette();
   $('#mVolume').oninput = () => { app.volume = Number($('#mVolume').value) / 100; $('#mVolumeVal').textContent = $('#mVolume').value + '%'; };
   $('#mVolume').onchange = () => { localStorage.setItem('ntmto_volume', String(app.volume)); playSound('move'); };
@@ -379,6 +383,49 @@ export function openMoreModal() {
   };
   $('#mFocus').onclick = () => { app.matchFocus = !app.matchFocus; applyThemeAndPalette(); closeModal(); };
   $('#mTheme').onclick = () => { hooks.toggleTheme(); closeModal(); };
+}
+
+// v5.8.1 (Phase 2.7 item 31): a teacher or student can tell us about a problem during the class pilot.
+// Goes through window.NTReport.feedback → POST /api/report (kind "feedback") → Cloudflare Workers Logs.
+const FEEDBACK_TOPICS = [
+  ['stuck', 'กดไม่ได้ / เกมค้าง'],
+  ['rules', 'กติกาหรือการนับผิด'],
+  ['connection', 'หลุด / ต่อห้องไม่ได้ / ช้า'],
+  ['screen', 'หน้าจอแสดงผิด / อ่านยาก'],
+  ['idea', 'อยากให้เพิ่ม / ปรับ'],
+  ['other', 'อื่น ๆ']
+];
+
+export function openFeedbackModal() {
+  openModal(`
+    <div class="modal-head"><h3>${ico('feedback')} แจ้งปัญหา / ข้อเสนอแนะ</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
+    <p style="margin:0 0 8px;font-size:13px;color:var(--text-2);">เลือกเรื่องแล้วเล่าสั้น ๆ ว่าเกิดอะไรขึ้น ระบบจะส่งเวอร์ชันแอป รหัสห้อง และรุ่นเครื่องไปด้วย <b>ไม่ต้องใส่ชื่อจริงหรือเบอร์โทร</b></p>
+    <div class="fb-topics" role="radiogroup" aria-label="เรื่องที่แจ้ง">
+      ${FEEDBACK_TOPICS.map(([id, label], i) => `<label class="fb-topic"><input type="radio" name="fbTopic" value="${id}"${i === 0 ? ' checked' : ''}> ${label}</label>`).join('')}
+    </div>
+    <textarea id="fbText" class="input" rows="4" maxlength="400" placeholder="เช่น กดเดินเบี้ยแล้วไม่ขยับ ตอนตาที่ 12" style="margin-top:8px;width:100%;resize:vertical;"></textarea>
+    <div class="modal-actions">
+      <button class="btn close-modal">ยกเลิก</button>
+      <button id="fbSend" class="btn btn-primary">ส่ง</button>
+    </div>
+  `);
+  $('#fbSend').onclick = () => {
+    const topic = (document.querySelector('input[name="fbTopic"]:checked') || {}).value || 'other';
+    const text = $('#fbText').value.trim();
+    if (!text && topic === 'other') { $('#fbText').focus(); return toast('ช่วยเล่าสั้น ๆ ว่าเกิดอะไรขึ้น', 'err'); }
+    const vs = viewState();
+    const sender = window.NTReport && window.NTReport.feedback;
+    const ok = sender ? sender(topic, text, {
+      status: app.status,
+      ply: vs.pointer + 1,
+      line: vs.lineId === 'main' ? 'main' : 'variation',
+      online: !!app.room.online
+    }) : false;
+    closeModal();
+    if (ok === 'queued') toast('ตอนนี้ออฟไลน์อยู่ จะส่งให้เองเมื่อกลับมาออนไลน์', 'ok');
+    else if (ok) toast('ส่งแล้ว ขอบคุณครับ', 'ok');
+    else toast('ส่งไม่ได้ตอนนี้ (ส่งได้ไม่เกิน 5 ครั้งต่อการเปิดแอป)', 'err');
+  };
 }
 
 export function confirmNewGame() {

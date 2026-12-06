@@ -87,7 +87,7 @@
     for (var i = 0; i < q.length; i++) { q[i].queued = true; post(q[i]); }
   }
 
-  // kind: 'error' | 'rejection' | 'boot_fail' | 'ws' | 'sw' | custom short word
+  // kind: 'error' | 'rejection' | 'boot_fail' | 'ws' | 'sw' | custom short word ('feedback' = person's note)
   function report(kind, msg, extra) {
     try {
       kind = cut(kind, 20);
@@ -146,8 +146,43 @@
     if (!booted) report('boot_fail', 'app did not start within ' + (BOOT_TIMEOUT_MS / 1000) + 's', { data: { modules: 'noModule' in document.createElement('script'), loaded: document.readyState } });
   }, BOOT_TIMEOUT_MS);
 
+  // v5.8.1 (item 31): "แจ้งปัญหา" in the ⋮ menu. Typed by a person, so it has its own small budget
+  // and is never dropped as a duplicate of an earlier error. Offline notes wait in the same queue.
+  var feedbackSent = 0;
+  var MAX_FEEDBACK_PER_PAGE = 5;
+  function feedback(topic, text, data) {
+    try {
+      text = cut(String(text || '').trim(), 400);
+      topic = cut(topic, 24);
+      if (!text && !topic) return false;
+      if (feedbackSent >= MAX_FEEDBACK_PER_PAGE) return false;
+      feedbackSent++;
+      var c = context();
+      var payload = {
+        kind: 'feedback',
+        msg: text || topic,
+        topic: topic,
+        v: c.version || version,
+        role: c.role || '',
+        room: c.room || '',
+        mode: c.mode || '',
+        screen: c.screen || '',
+        page: cut(location.pathname, 40),
+        t: Date.now(),
+        dev: device()
+      };
+      if (data) payload.data = data;
+      if (navigator.onLine === false) {
+        var q = readQueue(); q.push(payload); writeQueue(q);
+        return 'queued';
+      }
+      return post(payload);
+    } catch (_) { return false; }
+  }
+
   window.NTReport = {
     report: report,
+    feedback: feedback,
     // app.js calls this once it has started; fn returns { version, role, room, mode, screen }
     ready: function (fn, appVersion) {
       booted = true;

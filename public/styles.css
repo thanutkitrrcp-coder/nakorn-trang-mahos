@@ -1918,6 +1918,12 @@ body.daylight .dock-btn[aria-expanded="true"] { border-color: #0f7c95; color: #0
 .menu-row .ico { width: 19px; height: 19px; }
 .menu-row:disabled { opacity: 0.45; }
 .menu-field { font-size: 12px; display: block; }
+/* v5.8.1: feedback form + version line in the ⋮ menu */
+.menu-version { font-size: 11px; color: var(--text-muted); text-align: center; margin-top: 4px; }
+.fb-topics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fb-topic { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-chip); cursor: pointer; }
+.fb-topic:has(input:checked) { border-color: var(--accent-coach); }
+@media (max-width: 380px) { .fb-topics { grid-template-columns: 1fr; } }
 .menu-field .ico { width: 15px; height: 15px; margin-right: 4px; }
 
 /* Long-press label for icon-only buttons (touch) */

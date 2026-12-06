@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.8.0
+// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.8.1
 // Phase 2.7: POST /api/report — client error reports logged to Cloudflare Workers Logs
 // Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
 //  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
@@ -143,7 +143,8 @@ function cleanFlat(obj, maxKeys = 12) {
   return out;
 }
 
-const REPORT_KINDS = new Set(["error", "rejection", "boot_fail", "ws", "sw", "other"]);
+const REPORT_KINDS = new Set(["error", "rejection", "boot_fail", "ws", "sw", "feedback", "other"]);
+const FEEDBACK_TOPICS = new Set(["stuck", "rules", "connection", "screen", "idea", "other"]);
 const REPORT_ROLES = new Set(["host", "coach", "player", "observer", "local", "joining", ""]);
 
 export function sanitizeReport(raw) {
@@ -171,6 +172,8 @@ export function sanitizeReport(raw) {
   if (raw.col) report.col = cleanNum(raw.col);
   if (raw.data) report.data = cleanFlat(raw.data);
   if (raw.t) report.clientTime = cleanNum(raw.t);
+  // v5.8.1: "แจ้งปัญหา" notes typed by teachers/students carry a short topic chosen from a list
+  if (kind === "feedback") report.topic = FEEDBACK_TOPICS.has(raw.topic) ? raw.topic : "other";
   return report;
 }
 
@@ -199,6 +202,7 @@ export async function handleReport(request, env) {
   if (cf.country) report.country = String(cf.country).slice(0, 4);
   // console.error for crashes so they show as "error" level in the dashboard; WS problems as warnings
   if (report.kind === "error" || report.kind === "rejection" || report.kind === "boot_fail") console.error(report);
+  else if (report.kind === "feedback") console.log(report);
   else console.warn(report);
   return new Response(null, { status: 204 });
 }
