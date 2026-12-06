@@ -20,6 +20,7 @@ import {
 } from './ws.js';
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
 import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './ai-play.js';
+import { openExtSetupModal, openExtResultModal, openExtScoreboard } from './ext-match.js';
 import { puzzleActive, renderPuzzleBar, bindPuzzleBar, onLocalMove, puzzleUndo, stopPuzzle, openPuzzleList, openPuzzleLink } from './puzzle-play.js';
 import {
   openRenameModal, openMatchCreateModal, openInviteModal,
@@ -687,6 +688,10 @@ hooks.triggerPwaInstall = triggerPwaInstall;
 hooks.wsSend = wsSend;
 hooks.sendMove = sendMove;
 
+function loadExtCount() {
+  try { return JSON.parse(localStorage.getItem('ntmto_ext_games') || '[]').length; } catch (_) { return 0; }
+}
+
 function bindEvents() {
   // Hub events
   $('#hubInstallBtn').onclick = triggerPwaInstall;
@@ -701,6 +706,8 @@ function bindEvents() {
   hooks.afterLocalMove = onLocalMove;
   $('#aiHintBtn').onclick = showHint;
   $('#aiLevelBtn').onclick = openAiSetupModal;
+  $('#extResultBtn').onclick = openExtResultModal;
+  $('#hubExtBtn').onclick = () => (loadExtCount() ? openExtScoreboard() : openExtSetupModal());
   $('#hubStartCoachBtn').onclick = () => {
     stopAi(); stopPuzzle();
     app.room.online = false;
