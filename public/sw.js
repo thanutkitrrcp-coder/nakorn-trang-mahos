@@ -21,6 +21,7 @@ const CORE_ASSETS = [
   '/js/board.js',
   '/js/ws.js',
   '/js/modals.js',
+  '/js/hub.js',
   '/js/app.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

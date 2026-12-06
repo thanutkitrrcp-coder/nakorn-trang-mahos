@@ -11,6 +11,7 @@ import { renderQrToCanvas } from './qr.js';
 import { renderBoard } from './board.js';
 import { playSound } from './audio.js';
 import { wsSend, createOnlineRoom, joinOnlineRoom } from './ws.js';
+import { requireName } from './hub.js';
 
 export function openRenameModal({ side = null, targetMemberId = null, currentName = '', title = '✎ แก้ไขชื่อผู้เล่น' } = {}) {
   const defaultVal = (currentName && !currentName.startsWith('ว่าง (')) ? currentName : '';
@@ -474,7 +475,8 @@ export async function openDirectJoinDialog(code) {
         <div>Host: <b>${escapeHtml(l.hostName)}</b> • โหมด: <b>${l.mode === 'match' ? 'แข่งขัน' : 'ฝึกสอน'}</b></div>
         <div style="margin-top:4px;">ฝ่าย A: <b>${escapeHtml(l.seats.red?.name || l.seatLabels?.red || 'ว่าง')}</b> | ฝ่าย B: <b>${escapeHtml(l.seats.black?.name || l.seatLabels?.black || 'ว่าง')}</b> | ผู้ชม: ${l.observerCount}</div>
       </div>
-      <label style="font-size:12px;">ชื่อของคุณ<input id="djName" class="input" value="${escapeHtml($('#hubNameInput')?.value || 'ผู้เล่น')}" style="margin-top:4px;"></label>
+      <label style="font-size:12px;">ชื่อของคุณ <span class="req">*</span><input id="djName" class="input" maxlength="40" placeholder="พิมพ์ชื่อจริงของคุณ" value="${escapeHtml($('#hubNameInput')?.value.trim() || '')}" style="margin-top:4px;"></label>
+      <small id="djNameError" class="quick-error hidden" role="alert">กรุณาใส่ชื่อก่อนเข้าห้อง</small>
       <div style="display:flex;gap:10px;">
         <label style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;display:flex;gap:8px;align-items:center;">
           <input type="radio" name="djRole" value="player" ${canPlay ? 'checked' : 'disabled'}> <span><b>ผู้เล่น</b></span>
@@ -489,7 +491,8 @@ export async function openDirectJoinDialog(code) {
       </div>
     `);
     $('#djGo').onclick = () => {
-      const name = $('#djName').value.trim() || 'ผู้เข้าร่วม';
+      const name = requireName($('#djName'), $('#djNameError'));
+      if (!name) return;
       const role = document.querySelector('input[name="djRole"]:checked')?.value || 'observer';
       joinOnlineRoom(code, name, role);
     };

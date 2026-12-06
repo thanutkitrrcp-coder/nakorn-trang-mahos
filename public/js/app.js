@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.1)
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.2)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
@@ -16,6 +16,7 @@ import {
   wsSend, sendMove, connectRoomWS, disconnectRoomWS, createOnlineRoom,
   joinOnlineRoom, resumeSavedRoom, loadSavedSession, clearSavedSession
 } from './ws.js';
+import { requireName, openQrScanner, openRulesModal } from './hub.js';
 import {
   openRenameModal, openMatchCreateModal, openInviteModal,
   openMembersModal, openTxtModal, openMoreModal,
@@ -573,12 +574,31 @@ function bindEvents() {
     enterWorkspace();
   };
   $('#hubImportBtn').onclick = () => openTxtModal('import');
-  $('#hubJoinBtn').onclick = () => joinOnlineRoom(
-    $('#hubCodeInput').value,
-    $('#hubNameInput').value,
-    $('#hubJoinObserver').checked ? 'observer' : 'player'
-  );
-  $('#hubCodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#hubJoinBtn').click(); });
+  // v5.6.2: join form (Enter in either field submits); name is required, code is 6 characters
+  $('#hubJoinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = requireName($('#hubNameInput'), $('#hubNameError'));
+    if (!name) return;
+    const code = $('#hubCodeInput').value.trim().toUpperCase();
+    if (!code) { $('#hubCodeInput').focus(); return toast('กรุณากรอกรหัสห้อง หรือกดสแกน QR', 'err'); }
+    joinOnlineRoom(code, name, $('#hubJoinObserver').checked ? 'observer' : 'player');
+  });
+  $('#hubNameInput').addEventListener('input', () => {
+    if ($('#hubNameInput').value.trim()) {
+      $('#hubNameInput').classList.remove('is-invalid');
+      $('#hubNameError').classList.add('hidden');
+    }
+  });
+  $('#hubCodeInput').addEventListener('input', () => {
+    const el = $('#hubCodeInput');
+    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (clean !== el.value) el.value = clean;
+  });
+  $('#hubScanBtn').onclick = () => openQrScanner((code) => {
+    $('#hubCodeInput').value = code;
+    openDirectJoinDialog(code);
+  });
+  $('#hubRulesBtn').onclick = openRulesModal;
 
   $('#hubResumeBtn').onclick = () => {
     const saved = loadSavedSession();
@@ -801,8 +821,8 @@ async function boot() {
 
   // L11: version labels come from Core.APP_VERSION
   const shortVer = 'v' + Core.APP_VERSION.split('.').slice(0, 2).join('.');
-  document.querySelectorAll('.ver-tag, .hero-edition span').forEach(el => { el.textContent = `${shortVer} นีโออารีน่า`; });
-  document.title = `นครตรัง หมากฮอส ${shortVer} นีโออารีน่า`;
+  document.querySelectorAll('.ver-tag').forEach(el => { el.textContent = 'v' + Core.APP_VERSION; });
+  document.title = `นครตรัง หมากฮอส ${shortVer}`;
 
   buildBoardGrid();
   applyThemeAndPalette();
