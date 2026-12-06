@@ -1,4 +1,4 @@
-# NAKORN TRANG MAHOS TRAINING ONLINE (v5.5.0 — Neo-Arena Edition)
+# NAKORN TRANG MAHOS TRAINING ONLINE (v5.6.0 — Neo-Arena Edition, Phase 2.6)
 
 ระบบฝึกสอนและวิเคราะห์หมากฮอสไทยออนไลน์แบบ Real-Time Collaborative PWA
 ทำงานบน **Cloudflare Workers + Static Assets + SQLite Durable Objects**
@@ -8,6 +8,14 @@
 - `src/worker.js` — เซิร์ฟเวอร์ห้องฝึกซ้อมออนไลน์ WebSocket (Split Storage กันเพดาน 128 KB, Auto-Cleanup TTL 72 ชม., Rate Limiting, โอนสิทธิ์/รับช่วงสิทธิ์ Host, แก้ชื่อเรียลไทม์, นาฬิกาฝั่งเซิร์ฟเวอร์)
 - `public/mahos-core.js` — เครื่องยนต์กติกาหมากฮอสไทย (`@mahos/core`) ใช้ร่วมกันทั้งฝั่งหน้าเว็บและเซิร์ฟเวอร์ + ตัวอ่าน-เขียน TXT v2.0 & TXT v1.0
 - `public/index.html` + `public/styles.css` — หน้าปกและห้องซ้อมสไตล์ Neo-Arena (มุมมองตรง 90° พร้อมเลขช่อง 1–32, แถบไอคอนด่วน, บันทึกการเดินแยกฝ่าย A/B)
-- `public/manifest.json` + `public/sw.js` + `public/icon.svg` — รองรับติดตั้งลงหน้าจอโฮม (PWA) และฝึกออฟไลน์
+- `public/manifest.json` + `public/sw.js` + `public/icons/*.png` (+ `public/icon.svg` ถ้ามี) — รองรับติดตั้งลงหน้าจอโฮม (PWA) และฝึกออฟไลน์
 - `public/js/` — โมดูลหน้าเว็บแยกสัดส่วน (`state.js`, `audio.js`, `qr.js`, `board.js`, `ws.js`, `modals.js`, `app.js`)
-- `tests/core.test.mjs` — ชุดทดสอบกติกาอัตโนมัติครบทั้ง TC-01 ถึง TC-08 และ TXT v2.0/v1.0
+- `tests/core.test.mjs` — ชุดทดสอบกติกาอัตโนมัติครบทั้ง TC-01 ถึง TC-08, TXT v2.0/v1.0 และการแก้ไข v5.6
+- `tests/worker.test.mjs` — ชุดทดสอบเซิร์ฟเวอร์ห้องออนไลน์ (ความปลอดภัย, โหมดแข่งขัน, การย้อน/ส่งซ้ำตาเดิน, TTL ฯลฯ) รันบน Node ได้เลยไม่ต้องติดตั้งอะไรเพิ่ม
+- `CHANGELOG-v5.6.md` — รายการเปลี่ยนแปลง v5.6
+
+## คำสั่งที่ใช้บ่อย
+- `npm test` — รันชุดทดสอบทั้งหมด (Node 20+)
+- `npx wrangler dev` — ทดลองบนเครื่อง
+- `npx wrangler deploy` — ขึ้นระบบจริง
+- เลขเวอร์ชันแอปแก้ที่เดียว: `APP_VERSION` ใน `public/mahos-core.js`

@@ -246,3 +246,91 @@ test('TXT v1.0: ยังคงนำเข้าไฟล์เวอร์ช�
   assert.equal(parsed.format, 'TXT1');
   assert.equal(parsed.title, 'เกมเก่า v1');
 });
+
+// ============================================================================
+// v5.6 Phase 2.6 regression tests
+// ============================================================================
+test('M5: id แนวเดินย่อยไม่ซ้ำ แม้สร้างหลายสายในมิลลิวินาทีเดียว', () => {
+  const lines = {};
+  for (let i = 0; i < 5000; i++) {
+    const id = Core.newLineId(lines);
+    assert.equal(lines[id], undefined);
+    assert.match(id, /^[A-Za-z0-9_-]{1,40}$/);
+    lines[id] = true;
+  }
+});
+
+test('H1: safeId/safeAnnKey ปฏิเสธ HTML และชื่อที่ชน Object.prototype', () => {
+  assert.equal(Core.isSafeId('v_abc-1'), true);
+  assert.equal(Core.isSafeId('"><img>'), false);
+  assert.equal(Core.isSafeId('__proto__'), false);
+  assert.equal(Core.isSafeId('constructor'), false);
+  assert.equal(Core.safeAnnKey('main@-1'), 'main@-1');
+  assert.equal(Core.safeAnnKey('x"y@1'), '');
+  assert.equal(Core.safeColor('red'), 'red');
+  assert.equal(Core.safeColor('red)"/><script>'), 'gold');
+  const clean = Core.sanitizeAnnotations([{ id: '"><svg onload=1>', type: 'arrow', color: 'x', x1: 0, y1: 0, x2: 1, y2: 1 }]);
+  assert.match(clean[0].id, /^[A-Za-z0-9_-]+$/);
+});
+
+test('M7: rebuildLinesFromInput เล่นซ้ำทุกตาและตัดตาที่ผิดกติกา/ข้อมูลปลอมทิ้ง', () => {
+  const lines = { main: Core.newLine('main', 'แนวหลัก', Core.initialBoard(), 'red') };
+  let r = Core.applyMoveToLines(lines, 'main', -1, [24, 20]);
+  r = Core.applyMoveToLines(lines, 'main', 0, [7, 11]);
+  const raw = Core.compactLines(lines);
+  raw.main.moves[1].afterBoard = Array(32).fill(0);
+  raw.main.moves.push({ path: [0, 31] });
+  raw.__proto__ = { parentLineId: 'main', parentPointer: 0, moves: [] };
+  const { lines: out } = Core.rebuildLinesFromInput(raw);
+  assert.equal(out.main.moves.length, 2);
+  assert.deepEqual(out.main.moves[1].afterBoard, lines.main.moves[1].afterBoard);
+  assert.equal(Object.getPrototypeOf(out), Object.prototype);
+});
+
+test('M2: compactLines/hydrateLines ตัด beforeBoard แล้วสร้างคืนได้ตรงเดิม', () => {
+  const lines = { main: Core.newLine('main', 'แนวหลัก', Core.initialBoard(), 'red') };
+  Core.applyMoveToLines(lines, 'main', -1, [24, 20]);
+  Core.applyMoveToLines(lines, 'main', 0, [7, 11]);
+  const compact = Core.compactLines(lines);
+  assert.ok(compact.main.moves.every(m => !m.beforeBoard));
+  assert.ok(JSON.stringify(compact).length < JSON.stringify(lines).length);
+  const back = Core.hydrateLines(JSON.parse(JSON.stringify(compact)));
+  assert.deepEqual(back.main.moves.map(m => m.beforeBoard), lines.main.moves.map(m => m.beforeBoard));
+});
+
+test('L12: TXT v5.3 เดิมที่แนวย่อยต่อจากตาสุดท้าย ต้องแตกเป็นแนวย่อย ไม่ต่อท้ายแนวหลัก', () => {
+  const parsed = Core.parseTrainingText('1. 25-21 (8-12)');
+  assert.equal(parsed.lines.main.moves.length, 1);
+  const branches = Object.values(parsed.lines).filter(l => l.id !== 'main');
+  assert.equal(branches.length, 1);
+  assert.equal(branches[0].parentPointer, 0);
+  assert.deepEqual(branches[0].moves[0].path, [7, 11]);
+});
+
+test('L13: ข้อความวาดที่มีขึ้นบรรทัดใหม่ไม่ทำให้ไฟล์ TXT เสีย', () => {
+  const lines = { main: Core.newLine('main', 'แนวหลัก', Core.initialBoard(), 'red') };
+  const txt = Core.serializeTxtV2({
+    lines,
+    annotationSets: { 'main@-1': [{ id: 'a1', type: 'text', color: 'red', x: 0.56, y: 0.44, text: 'บรรทัดแรก\n[NOTE]\nบรรทัดสอง' }] }
+  });
+  const parsed = Core.parseTrainingText(txt);
+  assert.equal(parsed.annotationSets['main@-1'][0].text, 'บรรทัดแรก [NOTE] บรรทัดสอง');
+  assert.equal(parsed.notes, '');
+});
+
+test('H1: TXT v1.0 ที่มี id/สีอันตรายถูกล้างก่อนใช้งาน', () => {
+  const evil = '"><img src=x onerror=alert(1)>';
+  const obj = {
+    lines: {
+      main: { id: 'main', baseBoard: Core.initialBoard(), baseTurn: 'red', moves: [{ path: [24, 20] }] },
+      [evil]: { id: evil, name: 'v', parentLineId: 'main', parentPointer: -1, moves: [{ path: [25, 21] }] }
+    },
+    annotationSets: { 'main@0': [{ id: evil, type: 'circle', color: evil, cx: 0.5, cy: 0.5, r: 0.1 }], [evil + '@0']: [{ type: 'circle' }] }
+  };
+  const text = 'NAKORN TRANG MAHOS TRAINING ONLINE • TXT v1.0\n[DATA_JSON]\n' + JSON.stringify(obj);
+  const parsed = Core.parseTrainingText(text);
+  for (const id of Object.keys(parsed.lines)) assert.match(id, /^[A-Za-z0-9_-]+$/);
+  assert.equal(Object.keys(parsed.lines).length, 2);
+  assert.deepEqual(Object.keys(parsed.annotationSets), ['main@0']);
+  assert.equal(parsed.annotationSets['main@0'][0].color, 'gold');
+});

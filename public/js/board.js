@@ -3,7 +3,7 @@
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
-  app, hooks, sqNodes, pieceNodes, $, toast, escapeHtml,
+  app, hooks, sqNodes, pieceNodes, $, toast, escapeHtml, newClientId,
   isPrivileged, viewLineId, viewPointer, viewState, nodeKey,
   currentAnnotations, toScreenPt, toCanonPt, cellToScreenRC
 } from './state.js';
@@ -183,7 +183,8 @@ export function clearRemoteHop() {
 }
 
 export function applyRemoteHop(data) {
-  if (!data || typeof data.from !== 'number' || typeof data.to !== 'number') return;
+  const sq = (v) => Number.isInteger(v) && v >= 0 && v <= 31;
+  if (!data || !sq(data.from) || !sq(data.to)) return;
   const vs = viewState();
   if (!app.remoteHop) {
     app.remoteHop = {
@@ -257,6 +258,10 @@ function colorHex(c) {
   return c === 'red' ? '#ff5e6c' : (c === 'green' ? '#46d493' : '#e5c46a');
 }
 
+// H1/H2: everything placed into SVG markup is either a number or an escaped / allow-listed string
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const aidAttr = (id) => escapeHtml(Core.safeId(id, 'a'));
+
 export function renderAnnotations() {
   const content = $('#annoContent');
   const items = currentAnnotations();
@@ -266,21 +271,21 @@ export function renderAnnotations() {
   content.innerHTML = items.map(a => {
     const col = colorHex(a.color);
     if (a.type === 'pen') {
-      const pts = (a.points || []).map(p => `${p.x * 1000},${p.y * 1000}`).join(' ');
-      return `<polyline data-aid="${a.id}" points="${pts}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const pts = (Array.isArray(a.points) ? a.points : []).map(p => `${num(p && p.x) * 1000},${num(p && p.y) * 1000}`).join(' ');
+      return `<polyline data-aid="${aidAttr(a.id)}" points="${pts}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     if (a.type === 'arrow') {
-      return `<line data-aid="${a.id}" x1="${a.x1 * 1000}" y1="${a.y1 * 1000}" x2="${a.x2 * 1000}" y2="${a.y2 * 1000}" stroke="${col}" stroke-width="11" stroke-linecap="round" marker-end="url(#ah-${a.color || 'gold'})"/>`;
+      return `<line data-aid="${aidAttr(a.id)}" x1="${num(a.x1) * 1000}" y1="${num(a.y1) * 1000}" x2="${num(a.x2) * 1000}" y2="${num(a.y2) * 1000}" stroke="${col}" stroke-width="11" stroke-linecap="round" marker-end="url(#ah-${Core.safeColor(a.color)})"/>`;
     }
     if (a.type === 'circle') {
-      return `<circle data-aid="${a.id}" cx="${a.cx * 1000}" cy="${a.cy * 1000}" r="${a.r * 1000}" fill="none" stroke="${col}" stroke-width="10"/>`;
+      return `<circle data-aid="${aidAttr(a.id)}" cx="${num(a.cx) * 1000}" cy="${num(a.cy) * 1000}" r="${num(a.r) * 1000}" fill="none" stroke="${col}" stroke-width="10"/>`;
     }
     if (a.type === 'highlight') {
-      return `<rect data-aid="${a.id}" x="${a.col * 125 + 6}" y="${a.row * 125 + 6}" width="113" height="113" rx="12" fill="${col}" fill-opacity="0.24" stroke="${col}" stroke-width="7"/>`;
+      return `<rect data-aid="${aidAttr(a.id)}" x="${num(a.col) * 125 + 6}" y="${num(a.row) * 125 + 6}" width="113" height="113" rx="12" fill="${col}" fill-opacity="0.24" stroke="${col}" stroke-width="7"/>`;
     }
     if (a.type === 'text') {
-      const rot = app.flipped ? `transform="rotate(180 ${a.x * 1000} ${a.y * 1000})"` : '';
-      return `<text data-aid="${a.id}" x="${a.x * 1000}" y="${a.y * 1000}" ${rot} fill="${col}" stroke="rgba(0,0,0,0.75)" stroke-width="7" paint-order="stroke" font-size="38" font-weight="800" text-anchor="middle">${escapeHtml(a.text)}</text>`;
+      const rot = app.flipped ? `transform="rotate(180 ${num(a.x) * 1000} ${num(a.y) * 1000})"` : '';
+      return `<text data-aid="${aidAttr(a.id)}" x="${num(a.x) * 1000}" y="${num(a.y) * 1000}" ${rot} fill="${col}" stroke="rgba(0,0,0,0.75)" stroke-width="7" paint-order="stroke" font-size="38" font-weight="800" text-anchor="middle">${escapeHtml(a.text)}</text>`;
     }
     return '';
   }).join('');
@@ -288,23 +293,28 @@ export function renderAnnotations() {
 
 export function renderDraftShape(d) {
   const draft = $('#annoDraft');
-  if (!d || d.type === 'laser') { draft.innerHTML = ''; return; }
-  const col = colorHex(d.color);
+  if (!d || typeof d !== 'object' || d.type === 'laser') { draft.innerHTML = ''; return; }
+  const color = Core.safeColor(d.color);
+  const col = colorHex(color);
+  const start = d.start || { x: 0, y: 0 };
+  const cur = d.cur || start;
   if (d.type === 'pen') {
-    const pts = d.points.map(p => `${p.x * 1000},${p.y * 1000}`).join(' ');
+    const pts = (Array.isArray(d.points) ? d.points : []).map(p => `${num(p && p.x) * 1000},${num(p && p.y) * 1000}`).join(' ');
     draft.innerHTML = `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
   } else if (d.type === 'arrow') {
-    draft.innerHTML = `<line x1="${d.start.x * 1000}" y1="${d.start.y * 1000}" x2="${d.cur.x * 1000}" y2="${d.cur.y * 1000}" stroke="${col}" stroke-width="11" stroke-linecap="round" marker-end="url(#ah-${d.color})"/>`;
+    draft.innerHTML = `<line x1="${num(start.x) * 1000}" y1="${num(start.y) * 1000}" x2="${num(cur.x) * 1000}" y2="${num(cur.y) * 1000}" stroke="${col}" stroke-width="11" stroke-linecap="round" marker-end="url(#ah-${color})"/>`;
   } else if (d.type === 'circle') {
-    const r = Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y);
-    draft.innerHTML = `<circle cx="${d.start.x * 1000}" cy="${d.start.y * 1000}" r="${r * 1000}" fill="none" stroke="${col}" stroke-width="10"/>`;
+    const r = Math.hypot(num(cur.x) - num(start.x), num(cur.y) - num(start.y));
+    draft.innerHTML = `<circle cx="${num(start.x) * 1000}" cy="${num(start.y) * 1000}" r="${r * 1000}" fill="none" stroke="${col}" stroke-width="10"/>`;
+  } else {
+    draft.innerHTML = '';
   }
 }
 
 export function showLaser(pt) {
   const el = $('#remoteLaser');
   if (!pt) { el.classList.add('hidden'); return; }
-  const sp = toScreenPt(pt);
+  const sp = toScreenPt({ x: num(pt.x), y: num(pt.y) });
   el.setAttribute('cx', sp.x * 1000);
   el.setAttribute('cy', sp.y * 1000);
   el.classList.remove('hidden');
@@ -457,13 +467,14 @@ export function executeStep(from, target, dragDropPos = null) {
   renderBoard(dragDropPos ? null : fullPath[fullPath.length - 2], fullPath[fullPath.length - 1], dragDropPos);
 
   if (app.room.online) {
-    const mutationId = 'M_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    const mutationId = newClientId('M_');
     app.room.myMutations.add(mutationId);
     if (app.room.myMutations.size > 40) {
       const first = app.room.myMutations.values().next().value;
       app.room.myMutations.delete(first);
     }
-    hooks.wsSend({ type: 'move', mutationId, path: fullPath, inCoachMode: inCoach });
+    // H4/H5: the move stays pending until the server confirms or rejects it
+    hooks.sendMove({ type: 'move', mutationId, path: fullPath, inCoachMode: inCoach });
   }
 }
 
@@ -571,7 +582,15 @@ export function bindBoardPointer() {
     const d = app.drag;
     if (!d || d.pointerId !== e.pointerId) return;
     app.drag = null;
-    if (!d.moved) return;
+    if (!d.moved) {
+      // v5.6: pointer capture retargets the following "click" to the grid itself (Chrome/Android),
+      // so a plain tap on a movable piece never reached handleSquareTap. Handle the tap here instead.
+      if (e.type === 'pointerup') {
+        app.swallowClickUntil = Date.now() + 400; // swallow only the one click that follows this tap
+        handleSquareTap(d.from);
+      }
+      return;
+    }
     app.suppressClickUntil = Date.now() + 260;
     const touchOffset = e.pointerType === 'touch' ? 32 : 0;
     const innerRect = $('#boardInner').getBoundingClientRect();
@@ -604,6 +623,7 @@ export function bindBoardPointer() {
   grid.addEventListener('pointercancel', endDrag);
   grid.addEventListener('click', (e) => {
     if (Date.now() < app.suppressClickUntil) return;
+    if (Date.now() < (app.swallowClickUntil || 0)) { app.swallowClickUntil = 0; return; }
     const sq = e.target.closest('.sq.dark');
     if (sq) handleSquareTap(Number(sq.dataset.idx));
   });
@@ -644,7 +664,7 @@ export function bindAnnotationPointer() {
     if (tool === 'highlight') {
       pushUndo();
       currentAnnotations().push({
-        id: 'a_' + Date.now().toString(36),
+        id: newClientId('a_'),
         type: 'highlight',
         color: app.coachColor,
         row: Math.min(7, Math.floor(pt.y * 8)),
@@ -672,7 +692,7 @@ export function bindAnnotationPointer() {
       return;
     }
     pushUndo();
-    app.drawing = { id: 'a_' + Date.now().toString(36), type: tool, color: app.coachColor, start: pt, cur: pt, points: [pt] };
+    app.drawing = { id: newClientId('a_'), type: tool, color: app.coachColor, start: pt, cur: pt, points: [pt] };
     renderDraftShape(app.drawing);
     try { svg.setPointerCapture(e.pointerId); } catch (_) {}
   });
@@ -695,7 +715,11 @@ export function bindAnnotationPointer() {
     renderDraftShape(d);
     if (app.room.online && now - lastStrokeSent >= 45) {
       lastStrokeSent = now;
-      hooks.wsSend({ type: 'ephemeral', kind: 'stroke', data: d });
+      hooks.wsSend({
+        type: 'ephemeral',
+        kind: 'stroke',
+        data: { type: d.type, color: d.color, start: d.start, cur: d.cur, points: d.type === 'pen' ? Core.simplifyPenPoints(d.points, 0.006, 80) : [] }
+      });
     }
   });
 
@@ -736,7 +760,7 @@ export function bindAnnotationPointer() {
     $('#inlineTextBox').classList.add('hidden');
     if (!txt || !app.inlineTextPos) return;
     pushUndo();
-    currentAnnotations().push({ id: 'a_' + Date.now().toString(36), type: 'text', color: app.coachColor, x: app.inlineTextPos.x, y: app.inlineTextPos.y, text: txt });
+    currentAnnotations().push({ id: newClientId('a_'), type: 'text', color: app.coachColor, x: app.inlineTextPos.x, y: app.inlineTextPos.y, text: txt });
     pushAnnotations();
   };
   $('#inlineTextCancel').onclick = () => $('#inlineTextBox').classList.add('hidden');
