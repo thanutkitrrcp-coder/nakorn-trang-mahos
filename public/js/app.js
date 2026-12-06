@@ -576,7 +576,8 @@ async function triggerPwaInstall() {
 function setupPWA() {
   if ('serviceWorker' in navigator) {
     // L11: the service worker reads its cache version from this query string (single source: Core.APP_VERSION)
-    navigator.serviceWorker.register('/sw.js?v=' + encodeURIComponent(Core.APP_VERSION)).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=' + encodeURIComponent(Core.APP_VERSION))
+      .catch((e) => window.NTReport?.report('sw', 'service worker register failed: ' + (e?.message || e)));
   }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -935,6 +936,16 @@ async function boot() {
   setupPWA();
   setInterval(renderClocks, 200);
   checkResumeCard();
+
+  // Phase 2.7 (item 29): tell the error reporter the app started, and what to attach to a report.
+  // Only role / room code / mode / screen — never names or tokens.
+  window.NTReport?.ready(() => ({
+    version: Core.APP_VERSION,
+    role: app.room.online ? (app.room.me?.role || 'joining') : 'local',
+    room: app.room.online ? app.room.code : '',
+    mode: app.mode,
+    screen: app.screen
+  }), Core.APP_VERSION);
 
   // Phase 2.5 Auto-Rejoin on Page Refresh / Deep Link (?room=XXXXXX)
   const urlRoom = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();

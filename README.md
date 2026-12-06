@@ -12,7 +12,11 @@
 - `public/js/` — โมดูลหน้าเว็บแยกสัดส่วน (`state.js`, `audio.js`, `qr.js`, `board.js`, `ws.js`, `modals.js`, `app.js`)
 - `tests/core.test.mjs` — ชุดทดสอบกติกาอัตโนมัติครบทั้ง TC-01 ถึง TC-08, TXT v2.0/v1.0 และการแก้ไข v5.6
 - `tests/worker.test.mjs` — ชุดทดสอบเซิร์ฟเวอร์ห้องออนไลน์ (ความปลอดภัย, โหมดแข่งขัน, การย้อน/ส่งซ้ำตาเดิน, TTL ฯลฯ) รันบน Node ได้เลยไม่ต้องติดตั้งอะไรเพิ่ม
-- `CHANGELOG-v5.6.md` — รายการเปลี่ยนแปลง v5.6
+- `public/js/report.js` — ตัวรายงานข้อผิดพลาดจากเครื่องผู้ใช้ (สคริปต์ธรรมดา โหลดก่อน `app.js`) ส่งไป `POST /api/report` แล้วเซิร์ฟเวอร์บันทึกลง Cloudflare Workers Logs (`tag = client_report`) ไม่มีชื่อ/token/IP
+- `CHANGELOG-v5.6.md` — รายการเปลี่ยนแปลง v5.6 และ v5.7
+
+## ดูรายงานข้อผิดพลาดจากเครื่องนักเรียน (v5.7)
+Cloudflare dashboard → Workers & Pages → `nakorn-trang-mahos` → แท็บ **Observability** → ค้นหา `client_report` (หรือเพิ่มตัวกรอง `tag` = `client_report`) เลือกช่วงเวลาเป็นช่วงคาบเรียน กดแต่ละแถวเพื่อดู `kind`, `msg`, `role`, `room`, `appVersion`, `dev.ua` ฯลฯ ระดับ error = แอปพัง, warn = การเชื่อมต่อมีปัญหา
 
 ## คำสั่งที่ใช้บ่อย
 - `npm test` — รันชุดทดสอบทั้งหมด (Node 20+)

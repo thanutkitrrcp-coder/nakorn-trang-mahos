@@ -33,6 +33,12 @@
       "name": "JOIN_LIMITER",
       "namespace_id": "5602",
       "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      // v5.7 (Phase 2.7): client error reports, per IP
+      "name": "REPORT_LIMITER",
+      "namespace_id": "5603",
+      "simple": { "limit": 20, "period": 60 }
     }
   ],
   // Settings for Cloudflare Previews (non-production branch builds run `wrangler preview`).
@@ -57,6 +63,11 @@
         "name": "JOIN_LIMITER",
         "namespace_id": "5702",
         "simple": { "limit": 30, "period": 60 }
+      },
+      {
+        "name": "REPORT_LIMITER",
+        "namespace_id": "5703",
+        "simple": { "limit": 20, "period": 60 }
       }
     ]
   },

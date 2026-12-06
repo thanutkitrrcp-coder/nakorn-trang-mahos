@@ -1,5 +1,6 @@
 // ============================================================================
-// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.6.1
+// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.7.0
+// Phase 2.7: POST /api/report — client error reports logged to Cloudflare Workers Logs
 // Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
 //  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
 //  - Safe ids/colors, strict ephemeral validation, token sent as first WS message
@@ -39,7 +40,7 @@ const WS_MAX_EPHEMERAL_PER_WIN = 200;
 // Rate limiting (L4/M4): uses Cloudflare Rate Limiting bindings (CREATE_LIMITER / JOIN_LIMITER in
 // wrangler.jsonc) when available, otherwise falls back to a per-isolate in-memory window.
 const LIMIT_WINDOW_MS = 60 * 1000;
-const FALLBACK_LIMITS = { create: 15, join: 30 };
+const FALLBACK_LIMITS = { create: 15, join: 30, report: 20 };
 const memBuckets = new Map();
 
 function clientIp(request) {
@@ -62,7 +63,7 @@ function memoryRateLimit(key, max) {
 
 export async function checkRateLimit(env, kind, request) {
   const ip = clientIp(request);
-  const binding = kind === "create" ? env.CREATE_LIMITER : env.JOIN_LIMITER;
+  const binding = kind === "create" ? env.CREATE_LIMITER : kind === "join" ? env.JOIN_LIMITER : env.REPORT_LIMITER;
   if (binding && typeof binding.limit === "function") {
     try {
       const { success } = await binding.limit({ key: kind + ":" + ip });
@@ -94,6 +95,105 @@ async function readLimitedText(request, maxBytes) {
   let off = 0;
   for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
   return { ok: true, text: new TextDecoder().decode(buf) };
+}
+
+// ---------- Phase 2.7 (item 29): client error reports → Cloudflare Workers Logs ----------
+// Students' phones POST small JSON reports to /api/report. They are written with console.log as an
+// object, so Workers Logs indexes every field (filter on tag = "client_report" in the dashboard).
+// No IP address, name or token is ever logged. Limits: 8 KB body, 20 reports/min per IP, and at most
+// REPORT_ISOLATE_MAX per minute per Worker instance as a last guard against log floods.
+const MAX_REPORT_BYTES = 8 * 1024;
+const REPORT_ISOLATE_MAX = 300;
+let reportWindow = { start: 0, count: 0 };
+
+function cleanStr(v, max) {
+  if (v === undefined || v === null) return "";
+  // drop control characters (keeps Thai text), then cap the length
+  const s = String(v).replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
+  return s.length > max ? s.slice(0, max) + "…" : s;
+}
+
+function cleanNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+// Small flat object of short strings / numbers / booleans only
+function cleanFlat(obj, maxKeys = 12) {
+  const out = {};
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+  let n = 0;
+  for (const [k, v] of Object.entries(obj)) {
+    if (n >= maxKeys) break;
+    const key = cleanStr(k, 24).replace(/[^A-Za-z0-9_]/g, "");
+    if (!key) continue;
+    if (typeof v === "number") out[key] = Number.isFinite(v) ? v : 0;
+    else if (typeof v === "boolean") out[key] = v;
+    else if (typeof v === "string") out[key] = cleanStr(v, 220);
+    else continue;
+    n++;
+  }
+  return out;
+}
+
+const REPORT_KINDS = new Set(["error", "rejection", "boot_fail", "ws", "sw", "other"]);
+const REPORT_ROLES = new Set(["host", "coach", "player", "observer", "local", "joining", ""]);
+
+export function sanitizeReport(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const kind = REPORT_KINDS.has(raw.kind) ? raw.kind : "other";
+  const role = REPORT_ROLES.has(raw.role) ? raw.role : "other";
+  const msg = cleanStr(raw.msg, 400);
+  if (!msg) return null;
+  const report = {
+    tag: "client_report",
+    kind,
+    msg,
+    appVersion: cleanStr(raw.v, 20),
+    role,
+    room: normalizeCode(raw.room),
+    mode: cleanStr(raw.mode, 12),
+    screen: cleanStr(raw.screen, 12),
+    page: cleanStr(raw.page, 40),
+    queued: raw.queued === true,
+    dev: cleanFlat(raw.dev)
+  };
+  if (raw.stack) report.stack = cleanStr(raw.stack, 1500);
+  if (raw.src) report.src = cleanStr(raw.src, 120);
+  if (raw.line) report.line = cleanNum(raw.line);
+  if (raw.col) report.col = cleanNum(raw.col);
+  if (raw.data) report.data = cleanFlat(raw.data);
+  if (raw.t) report.clientTime = cleanNum(raw.t);
+  return report;
+}
+
+function isolateReportBudget() {
+  const now = Date.now();
+  if (now - reportWindow.start >= LIMIT_WINDOW_MS) reportWindow = { start: now, count: 0 };
+  reportWindow.count += 1;
+  return reportWindow.count <= REPORT_ISOLATE_MAX;
+}
+
+export async function handleReport(request, env) {
+  // Only accept reports from our own pages (browsers always send Origin on POST)
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  if (!(await checkRateLimit(env, "report", request)) || !isolateReportBudget()) {
+    return new Response(null, { status: 429 });
+  }
+  const read = await readLimitedText(request, MAX_REPORT_BYTES);
+  if (!read.ok) return new Response(null, { status: 413 });
+  let raw = null;
+  try { raw = JSON.parse(read.text || "null"); } catch (_) {}
+  const report = sanitizeReport(raw);
+  if (!report) return new Response(null, { status: 400 });
+  report.serverVersion = Core.APP_VERSION;
+  const cf = request.cf || {};
+  if (cf.country) report.country = String(cf.country).slice(0, 4);
+  // console.error for crashes so they show as "error" level in the dashboard; WS problems as warnings
+  if (report.kind === "error" || report.kind === "rejection" || report.kind === "boot_fail") console.error(report);
+  else console.warn(report);
+  return new Response(null, { status: 204 });
 }
 
 function generateRoomCode() {
@@ -131,6 +231,12 @@ export default {
         engine: "cloudflare-do-sqlite-split",
         ttlHours: 72
       });
+    }
+
+    // Phase 2.7: client error reports (see handleReport)
+    if (path === "/api/report") {
+      if (request.method !== "POST") return new Response(null, { status: 405 });
+      return handleReport(request, env);
     }
 
     // Create a new room
