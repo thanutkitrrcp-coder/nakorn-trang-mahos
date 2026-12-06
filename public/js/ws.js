@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Real-Time WebSocket Client & Auto-Rejoin (v5.6.0)
+// NAKORN TRANG MAHOS — Real-Time WebSocket Client & Auto-Rejoin (v5.6.1)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {

@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.6.0
+// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.6.1
 // Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
 //  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
 //  - Safe ids/colors, strict ephemeral validation, token sent as first WS message

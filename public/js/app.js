@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.0)
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.1)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
