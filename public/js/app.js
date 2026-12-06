@@ -18,6 +18,7 @@ import {
   joinOnlineRoom, resumeSavedRoom, loadSavedSession, clearSavedSession
 } from './ws.js';
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
+import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './ai-play.js';
 import {
   openRenameModal, openMatchCreateModal, openInviteModal,
   openMembersModal, openTxtModal, openMoreModal,
@@ -263,6 +264,7 @@ export function renderAll(opts = {}) {
   renderClocks();
   updateBoardSize();
   if (!opts.skipBoard) renderBoard();
+  aiTick(); // v5.9: the computer moves when it is its turn
 }
 
 // Who may use which game control (role) and whether it works right now (moment).
@@ -564,6 +566,7 @@ export function enterWorkspace() {
 }
 
 export function leaveToHub() {
+  stopAi();
   disconnectRoomWS(true);
   document.body.classList.remove('mobile-history-open', 'coach-mode', 'coach-drawing');
   lastMyTurn = null;
@@ -670,7 +673,11 @@ function bindEvents() {
   $('#hubSoundBtn').onclick = toggleSound;
   $('#soundTopBtn').onclick = toggleSound;
 
+  $('#hubVsAiBtn').onclick = openAiSetupModal;
+  $('#aiHintBtn').onclick = showHint;
+  $('#aiLevelBtn').onclick = openAiSetupModal;
   $('#hubStartCoachBtn').onclick = () => {
+    stopAi();
     app.room.online = false;
     app.mode = 'practice';
     app.setupMode = false;
@@ -680,6 +687,7 @@ function bindEvents() {
     enterWorkspace();
   };
   $('#hubStartPracticeBtn').onclick = () => {
+    stopAi();
     app.room.online = false;
     app.mode = 'practice';
     app.setupMode = false;
@@ -689,6 +697,7 @@ function bindEvents() {
   $('#hubCreateOnlineBtn').onclick = () => createOnlineRoom({ mode: 'practice' });
   $('#hubMatchBtn').onclick = openMatchCreateModal;
   $('#hubSetupBtn').onclick = () => {
+    stopAi();
     app.room.online = false;
     app.mode = 'practice';
     app.setupMode = true;
@@ -820,6 +829,7 @@ function bindEvents() {
   const doUndo = () => {
     if (app.pendingCapture) { app.pendingCapture = null; app.selected = null; app.legalTargets = []; renderBoard(); return; }
     if (app.room.online) wsSend({ type: 'undo' });
+    else if (aiActive() && !app.coachMode.active) aiUndo(() => jumpHistoryStep(-1)); // v5.9: back to the student's turn
     else jumpHistoryStep(-1);
   };
   const doFlip = () => { app.manualFlip = true; app.flipped = !app.flipped; renderAll(); };

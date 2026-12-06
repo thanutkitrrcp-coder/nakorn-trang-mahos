@@ -26,6 +26,9 @@ const CORE_ASSETS = [
   '/js/modals.js',
   '/js/hub.js',
   '/js/app.js',
+  '/js/ai.js',
+  '/js/ai-play.js',
+  '/js/ai-worker.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'

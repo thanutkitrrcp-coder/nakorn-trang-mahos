@@ -360,7 +360,7 @@ function canMoveCurrentBoard(side) {
   if (app.setupMode) return isPrivileged();
   if (app.coachMode.active) return isPrivileged() && app.coachTool === 'move';
   if (app.status === 'finished') return false;
-  if (!app.room.online) return true;
+  if (!app.room.online) return !(app.ai?.active && side === app.ai.side); // v5.9: the computer's pieces
   if (!app.room.sessionStarted) return false;
   if (isPrivileged() && app.mode === 'practice') return true;
   return app.room.me?.seat === side;
@@ -390,6 +390,7 @@ export function handleSquareTap(idx) {
     playSound('illegal');
     if (app.status === 'finished') toast('เกมจบแล้ว กดเริ่มเกมใหม่เพื่อเล่นต่อ');
     else if (app.room.online && !app.room.sessionStarted) toast('รอเริ่มการแข่งขันก่อน');
+    else if (!app.room.online && app.ai?.active) toast('คอมพิวเตอร์กำลังคิด รอสักครู่');
     else toast('ยังไม่ถึงตาของคุณ');
     return;
   }
