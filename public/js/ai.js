@@ -5,6 +5,7 @@
 // (mahos-core.js), so the computer can never play a move the referee would refuse.
 // ============================================================================
 import * as Core from '../mahos-core.js';
+import { chooseMoveStrong } from './ai-strong.js';
 
 const { P } = Core;
 const WIN = 100000;
@@ -18,11 +19,13 @@ export const AI_LEVELS = [
   { id: 2, name: 'ฝึกหัด', desc: 'กินเป็น แต่ยังมองไม่ไกล', depth: 2, noise: 60, slip: 0 },
   { id: 3, name: 'ปานกลาง', desc: 'คิดล่วงหน้า 4 ตา เริ่มวางกับดัก', depth: 4, noise: 18, slip: 0 },
   { id: 4, name: 'เก่ง', desc: 'คิดลึก ไม่ค่อยพลาด', depth: 8, timeMs: 700, noise: 0, slip: 0 },
-  { id: 5, name: 'ยากที่สุด', desc: 'คิดเต็มที่ เหมาะนักกีฬาเตรียมแข่ง', depth: 24, timeMs: 1800, noise: 0, slip: 0 }
+  { id: 5, name: 'ยากมาก', desc: 'คิดเต็มที่ เหมาะนักกีฬาเตรียมแข่ง', depth: 24, timeMs: 1800, noise: 0, slip: 0 },
+  // v5.12: a separate, much deeper engine (ai-strong.js)
+  { id: 6, name: 'ระดับประเทศ', desc: 'คิดลึกตาละ 3-4 วินาที เล่นท้ายเกมเป็น สำหรับนักกีฬาเตรียมแข่งระดับประเทศ', depth: 64, timeMs: 3500, noise: 0, slip: 0, strong: true }
 ];
 
 export function levelInfo(level) {
-  return AI_LEVELS[Math.max(1, Math.min(5, Number(level) || 3))];
+  return AI_LEVELS[Math.max(1, Math.min(AI_LEVELS.length - 1, Number(level) || 3))];
 }
 
 // ---------------------------------------------------------------- move generation
@@ -181,6 +184,7 @@ export function drawContext(chronoMoves) {
 // opts: { level 1..5, count16, seen: [positionKeys], random: () => number, timeMs (override) }
 export function chooseMove(board, side, opts = {}) {
   const lv = levelInfo(opts.level);
+  if (lv.strong) return chooseMoveStrong(board, side, { ...opts, timeMs: opts.timeMs ?? lv.timeMs });
   const rnd = typeof opts.random === 'function' ? opts.random : Math.random;
   const moves = generateMoves(board, side);
   if (!moves.length) return null;

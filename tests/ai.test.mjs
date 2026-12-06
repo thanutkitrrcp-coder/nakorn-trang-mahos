@@ -117,6 +117,7 @@ test('AI-06 the stronger level beats the beginner level', () => {
 test('AI-07 no move means no answer; one move is played at once', () => {
   const stuck = board([[0, 1, P.RED], [7, 0, P.BLACK]]); // red pawn on the far row cannot move
   assert.equal(chooseMove(stuck, 'red', { level: 5 }), null);
+  assert.equal(chooseMove(stuck, 'red', { level: 6 }), null);
   const only = board([[6, 1, P.RED], [5, 2, P.BLACK], [0, 7, P.BLACK]]);
   const r = chooseMove(only, 'red', { level: 5 });
   assert.equal(r.forced, true);
@@ -129,6 +130,52 @@ test('AI-08 draw context counts plies since the last pawn move or capture', () =
   const ctx = drawContext([m1]);
   assert.equal(ctx.count16, 1);
   assert.equal(ctx.seen.length, 1);
-  assert.equal(levelInfo(99).id, 5);
-  assert.equal(AI_LEVELS.filter(Boolean).length, 5);
+  assert.equal(levelInfo(99).id, 6);
+  assert.equal(AI_LEVELS.filter(Boolean).length, 6);
+});
+
+// ---------------------------------------------------------------- level 6 (ai-strong.js)
+import { Engine } from '../public/js/ai-strong.js';
+
+test('AI-09 level 6 generates exactly the same moves as the rules, and make/unmake restores the board', () => {
+  const e = new Engine(10);
+  const rnd = seeded(5);
+  for (let t = 0; t < 3000; t++) {
+    const b = Array(32).fill(P.EMPTY);
+    const n = 4 + Math.floor(rnd() * 14);
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(rnd() * 32), p = 1 + Math.floor(rnd() * 4);
+      if ((p === P.RED && i < 4) || (p === P.BLACK && i >= 28)) continue;
+      b[i] = p;
+    }
+    for (const side of ['red', 'black']) {
+      e.load(b, side);
+      const key = e.lo + ':' + e.hi;
+      const want = generateMoves(b, side).map(m => m.path.join('-') + '|' + m.board.join('')).sort();
+      const got = e.generate(e.side).map(m => { e.make(m); const r = m.path.join('-') + '|' + Array.from(e.b).join(''); e.unmake(m); return r; }).sort();
+      assert.deepEqual(got, want);
+      assert.equal(e.lo + ':' + e.hi, key);
+      assert.deepEqual(Array.from(e.b), b);
+    }
+  }
+});
+
+test('AI-10 level 6 plays only legal moves in a full game and finds a forced combination', () => {
+  let b = Core.initialBoard(), turn = 'red';
+  const moves = [];
+  let out;
+  for (let ply = 0; ply < 300; ply++) {
+    out = Core.rulesOutcome(b, turn, moves);
+    if (out.done) break;
+    const r = chooseMove(b, turn, { level: turn === 'red' ? 6 : 3, timeMs: 40, random: seeded(ply), ...drawContext(moves) });
+    const v = Core.validateCompleteMove(b, turn, r.path);
+    assert.ok(v.ok, `ply ${ply}: ${v.message}`);
+    moves.push({ path: r.path, beforeBoard: b, afterBoard: v.board, turnBefore: turn, turnAfter: v.turnAfter, captured: v.captured, promoted: v.promoted });
+    b = v.board; turn = v.turnAfter;
+  }
+  assert.ok(out.done);
+  // the hanging-piece position of AI-04: level 6 must not give the piece away
+  const hb = board([[5, 2, P.RED], [3, 4, P.BLACK], [0, 7, P.BLACK]]);
+  const r = chooseMove(hb, 'red', { level: 6, timeMs: 200 });
+  assert.notDeepEqual(r.path, [sq(5, 2), sq(4, 3)]);
 });
