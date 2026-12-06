@@ -5,7 +5,7 @@ import * as Core from '/mahos-core.js';
 import {
   app, hooks, $, $$, toast, escapeHtml, openModal, closeModal,
   isHost, isPrivileged, getSeatExportName, syncSavedLocalName,
-  applyThemeAndPalette
+  applyThemeAndPalette, ico, setMoveHints
 } from './state.js';
 import { renderQrToCanvas } from './qr.js';
 import { renderBoard } from './board.js';
@@ -126,7 +126,7 @@ export function openMembersModal() {
   const rows = app.room.participants.map(p => {
     const isMe = p.memberId === myId;
     const canRename = isMe || priv;
-    const badge = p.isHost ? '👑 Host' : (p.role === 'coach' ? 'Coach' : (p.seat === 'red' ? 'ผู้เล่น A' : p.seat === 'black' ? 'ผู้เล่น B' : 'ผู้ชม'));
+    const badge = p.isHost ? '👑 เจ้าของห้อง' : (p.role === 'coach' ? 'ครู' : (p.seat === 'red' ? 'ผู้เล่น A' : p.seat === 'black' ? 'ผู้เล่น B' : 'ผู้ชม'));
     return `<div class="member-row">
       <div>
         <b>${escapeHtml(p.name)}</b>${isMe ? ' <span style="font-size:10px;color:var(--accent-coach);">(คุณ)</span>' : ''} <span style="font-size:11px;color:${p.online ? '#46d493' : 'var(--text-muted)'};">● ${p.online ? 'ออนไลน์' : 'ออฟไลน์'}</span>
@@ -138,7 +138,7 @@ export function openMembersModal() {
         <button class="btn btn-sm" data-mseat="black" data-mid="${escapeHtml(p.memberId)}">ฝ่าย B</button>
         ${p.isHost ? '' : `<button class="btn btn-sm" data-mrole="coach" data-mid="${escapeHtml(p.memberId)}">Coach</button>
         <button class="btn btn-sm" data-mrole="observer" data-mid="${escapeHtml(p.memberId)}">ผู้ชม</button>
-        <button class="btn btn-sm btn-coach" data-mtransfer="${escapeHtml(p.memberId)}" data-mname="${escapeHtml(p.name)}" title="โอนสิทธิ์เจ้าของห้องให้คนนี้">👑 โอน Host</button>
+        <button class="btn btn-sm btn-coach" data-mtransfer="${escapeHtml(p.memberId)}" data-mname="${escapeHtml(p.name)}" title="โอนสิทธิ์เจ้าของห้องให้คนนี้">👑 ให้เป็นเจ้าของห้อง</button>
         <button class="btn btn-danger btn-sm" data-mkick="${escapeHtml(p.memberId)}">นำออก</button>`}` : ''}
       </div>
     </div>`;
@@ -170,8 +170,8 @@ export function openMembersModal() {
       const targetId = b.dataset.mtransfer;
       const targetName = b.dataset.mname || 'สมาชิก';
       openModal(`
-        <div class="modal-head"><h3>👑 ยืนยันการโอนสิทธิ์ Host</h3><button class="btn btn-sm close-modal">×</button></div>
-        <p style="margin:0;font-size:13px;color:var(--text-2);">ต้องการโอนสิทธิ์ Host ให้ <b>${escapeHtml(targetName)}</b> หรือไม่? (คุณจะยังคงสิทธิ์ Coach เพื่อช่วยสอนต่อได้)</p>
+        <div class="modal-head"><h3>👑 ยืนยันการโอนเจ้าของห้อง</h3><button class="btn btn-sm close-modal">×</button></div>
+        <p style="margin:0;font-size:13px;color:var(--text-2);">ต้องการให้ <b>${escapeHtml(targetName)}</b> เป็นเจ้าของห้องหรือไม่? (คุณยังเป็นครูช่วยสอนต่อได้)</p>
         <div class="modal-actions">
           <button class="btn close-modal">ยกเลิก</button>
           <button id="confirmTransferGo" class="btn btn-coach">ยืนยันโอนสิทธิ์</button>
@@ -180,7 +180,7 @@ export function openMembersModal() {
       $('#confirmTransferGo').onclick = () => {
         wsSend({ type: 'seat_action', action: 'transfer_host', targetMemberId: targetId });
         closeModal();
-        toast(`โอนสิทธิ์ Host ให้ ${targetName} แล้ว`, 'ok');
+        toast(`${targetName} เป็นเจ้าของห้องแล้ว`, 'ok');
       };
     });
     $('#swapSeatsBtn').onclick = () => { wsSend({ type: 'seat_action', action: 'swap_seats' }); closeModal(); };
@@ -318,24 +318,36 @@ export function openTxtModal(initialTab = 'export') {
 }
 
 export function openMoreModal() {
+  // v5.6.3: plain Thai labels and line icons; on phones Resign / New game live here (with a confirm step)
+  const online = app.room.online;
+  const priv = isPrivileged();
+  const g = hooks.gameControls ? hooks.gameControls() : {};
+  const mob = window.innerWidth <= 960;
+  const row = (id, icon, label, cls = '') => `<button id="${id}" class="btn menu-row ${cls}">${ico(icon)}<span>${label}</span></button>`;
   openModal(`
-    <div class="modal-head"><h3>⋮ เครื่องมือและการตั้งค่า</h3><button class="btn btn-sm close-modal">×</button></div>
-    <div style="display:grid;gap:8px;">
-      ${app.room.online
-        ? `<button id="mRenameMe" class="btn btn-coach">✎ แก้ไขชื่อของฉัน (${escapeHtml(app.room.me?.name || '')})</button>`
-        : `<button id="mRenameA" class="btn">✎ แก้ไขชื่อผู้เล่น A (${escapeHtml(app.playerA)})</button><button id="mRenameB" class="btn">✎ แก้ไขชื่อผู้เล่น B (${escapeHtml(app.playerB)})</button>`}
-      ${app.pwaPrompt ? `<button id="mPwaInstall" class="btn pwa-install-btn">📲 ติดตั้งแอปลงหน้าจอโฮม (PWA)</button>` : ''}
-      ${!app.room.online ? `<button id="mGoOnline" class="btn btn-live">🌐 เปิดกระดานนี้เป็นห้องออนไลน์</button>` : ''}
-      ${app.room.online ? `<button id="mInvite" class="btn">⌁ เชิญสมาชิก / QR Code / Google Meet</button>` : ''}
-      ${app.room.online ? `<button id="mMembers" class="btn">👥 สมาชิกในห้อง / โอน Host (${app.room.participants.length})</button>` : ''}
-      ${isPrivileged() ? `<button id="mSetup" class="btn">⚙ ตั้งกระดาน / โจทย์ฝึก (Smart Setup)</button>` : ''}
-      <button id="mHints" class="btn">◎ ตัวช่วยทางเดิน (Move Hints): ${app.moveHints ? 'เปิดอยู่' : 'ปิดอยู่'}</button>
-      <button id="mFocus" class="btn">⚡ โหมดประหยัดเอฟเฟกต์ (Match Focus): ${app.matchFocus ? 'เปิด' : 'ปิด'}</button>
-      <label style="font-size:12px;">🔊 ความดังเสียง <span id="mVolumeVal">${Math.round(app.volume * 100)}%</span>${app.soundOn ? '' : ' (ปิดเสียงอยู่)'}
+    <div class="modal-head"><h3>${ico('more')} เมนู</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
+    <div class="menu-list">
+      ${mob && (g.newGameRole || g.decideRole) ? `<div class="menu-section">เกมนี้</div>
+        ${g.decideRole ? row('mResign', 'flag', 'ยอมแพ้', 'btn-danger') : ''}
+        ${g.newGameRole ? row('mNewGame', 'restart', 'เริ่มเกมใหม่') : ''}` : ''}
+      <div class="menu-section">ห้องและไฟล์</div>
+      ${online
+        ? row('mRenameMe', 'pen', `แก้ชื่อของฉัน (${escapeHtml(app.room.me?.name || '')})`)
+        : row('mRenameA', 'pen', `แก้ชื่อผู้เล่น A (${escapeHtml(app.playerA)})`) + row('mRenameB', 'pen', `แก้ชื่อผู้เล่น B (${escapeHtml(app.playerB)})`)}
+      ${!online ? row('mGoOnline', 'globe', 'เปิดกระดานนี้เป็นห้องออนไลน์', 'btn-live') : ''}
+      ${online ? row('mInvite', 'invite', 'เชิญนักเรียน / QR Code / Google Meet') : ''}
+      ${online ? row('mMembers', 'users', `คนในห้อง (${app.room.participants.length})`) : ''}
+      ${priv ? row('mSetup', 'setup', 'ตั้งกระดาน / ทำโจทย์ฝึก') : ''}
+      ${row('mTxt', 'file', 'ไฟล์เกม: บันทึก / ส่งออก / นำเข้า (TXT)')}
+      ${app.pwaPrompt ? row('mPwaInstall', 'down', 'ติดตั้งแอปลงหน้าจอโฮม') : ''}
+      <div class="menu-section">การแสดงผล</div>
+      ${app.mode !== 'match' ? row('mHints', 'hints', `จุดช่วยเดิน: ${app.moveHints ? 'เปิดอยู่' : 'ปิดอยู่'}`) : ''}
+      ${row('mFocus', 'smooth', `โหมดลื่นไหล (ลดเอฟเฟกต์): ${app.matchFocus ? 'เปิด' : 'ปิด'}`)}
+      ${row('mTheme', app.theme === 'daylight' ? 'moon' : 'sun', app.theme === 'daylight' ? 'เปลี่ยนเป็นสีมืด' : 'เปลี่ยนเป็นสีสว่าง')}
+      <label class="menu-field">${ico('sound')} ความดังเสียง <span id="mVolumeVal">${Math.round(app.volume * 100)}%</span>${app.soundOn ? '' : ' (ปิดเสียงอยู่)'}
         <input id="mVolume" type="range" min="0" max="100" step="5" value="${Math.round(app.volume * 100)}" style="width:100%;margin-top:4px;accent-color:#38e8ff;">
       </label>
-      <button id="mTheme" class="btn">${app.theme === 'daylight' ? '🌙 สลับเป็น Studio Dark' : '☀ สลับเป็น Daylight Paper'}</button>
-      <label style="font-size:12px;">ชุดสีตัวหมาก
+      <label class="menu-field">${ico('palette')} สีตัวหมาก
         <select id="mPalette" class="select" style="margin-top:4px;">
           <option value="neo">นีโออารีน่า (แดงเพลิง/ฟ้าไซเบอร์)</option>
           <option value="pearl">ขาวมุก (แดง/ขาวมุก)</option>
@@ -350,6 +362,8 @@ export function openMoreModal() {
   $('#mVolume').oninput = () => { app.volume = Number($('#mVolume').value) / 100; $('#mVolumeVal').textContent = $('#mVolume').value + '%'; };
   $('#mVolume').onchange = () => { localStorage.setItem('ntmto_volume', String(app.volume)); playSound('move'); };
   $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_v55_palette', app.palette); applyThemeAndPalette(); };
+  if ($('#mResign')) { $('#mResign').disabled = !g.resignNow; $('#mResign').onclick = () => { closeModal(); confirmResign(); }; }
+  if ($('#mNewGame')) { $('#mNewGame').disabled = !g.newGameNow; $('#mNewGame').onclick = () => { closeModal(); confirmNewGame(); }; }
   if ($('#mRenameMe')) $('#mRenameMe').onclick = () => openRenameModal({ targetMemberId: app.room.me?.memberId, currentName: app.room.me?.name || '', title: '✎ แก้ไขชื่อของคุณ' });
   if ($('#mRenameA')) $('#mRenameA').onclick = () => openRenameModal({ side: 'red', currentName: app.playerA, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย A' });
   if ($('#mRenameB')) $('#mRenameB').onclick = () => openRenameModal({ side: 'black', currentName: app.playerB, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย B' });
@@ -358,18 +372,19 @@ export function openMoreModal() {
   if ($('#mInvite')) $('#mInvite').onclick = () => { closeModal(); openInviteModal(); };
   if ($('#mMembers')) $('#mMembers').onclick = () => { closeModal(); openMembersModal(); };
   if ($('#mSetup')) $('#mSetup').onclick = () => { closeModal(); hooks.toggleSetupMode(); };
-  $('#mHints').onclick = () => {
-    if (app.mode === 'match') return toast('โหมดแข่งขันปิด Move Hints', 'err');
-    app.moveHints = !app.moveHints; closeModal(); renderBoard(); toast(app.moveHints ? 'เปิด Move Hints แล้ว' : 'ปิด Move Hints แล้ว');
+  $('#mTxt').onclick = () => { closeModal(); openTxtModal('export'); };
+  if ($('#mHints')) $('#mHints').onclick = () => {
+    setMoveHints(!app.moveHints); closeModal(); renderBoard(); hooks.renderAll?.({ skipBoard: true });
+    toast(app.moveHints ? 'เปิดจุดช่วยเดินแล้ว' : 'ปิดจุดช่วยเดินแล้ว');
   };
   $('#mFocus').onclick = () => { app.matchFocus = !app.matchFocus; applyThemeAndPalette(); closeModal(); };
   $('#mTheme').onclick = () => { hooks.toggleTheme(); closeModal(); };
 }
 
 export function confirmNewGame() {
-  if (!isPrivileged()) return toast('เฉพาะ Host/Coach เท่านั้นที่เริ่มเกมใหม่ได้', 'err');
+  if (!isPrivileged()) return toast('เฉพาะครูเท่านั้นที่เริ่มเกมใหม่ได้', 'err');
   openModal(`
-    <div class="modal-head"><h3>⟳ เริ่มเกมใหม่</h3><button class="btn btn-sm close-modal">×</button></div>
+    <div class="modal-head"><h3>${ico('restart')} เริ่มเกมใหม่</h3><button class="btn btn-sm close-modal">×</button></div>
     <p style="margin:0;font-size:13px;color:var(--text-2);">ล้างกระดานและประวัติการเดินทั้งหมด เพื่อเริ่มเกมใหม่จากตำแหน่งมาตรฐาน 8 ต่อ 8 หรือไม่?</p>
     <div class="modal-actions">
       <button class="btn close-modal">ยกเลิก</button>
@@ -402,7 +417,7 @@ export function confirmDraw() {
   if (app.status !== 'playing') return;
   if (app.room.online) {
     openModal(`
-      <div class="modal-head"><h3>½ ส่งคำขอเสมอ</h3><button class="btn btn-sm close-modal">×</button></div>
+      <div class="modal-head"><h3>${ico('draw')} ขอเสมอ</h3><button class="btn btn-sm close-modal">×</button></div>
       <p style="margin:0;font-size:13px;color:var(--text-2);">ระบบจะส่งคำขอเสมอไปให้อีกฝ่ายกดยอมรับหรือปฏิเสธ</p>
       <div class="modal-actions">
         <button class="btn close-modal">ยกเลิก</button>
@@ -434,7 +449,7 @@ export function confirmResign() {
   const defaultSide = app.room.online && app.room.me?.seat ? app.room.me.seat : app.turn;
   const canChooseSide = !app.room.online || (isPrivileged() && app.mode === 'practice');
   openModal(`
-    <div class="modal-head"><h3>⚑ ยืนยันยอมแพ้</h3><button class="btn btn-sm close-modal">×</button></div>
+    <div class="modal-head"><h3>${ico('flag')} ยืนยันยอมแพ้</h3><button class="btn btn-sm close-modal">×</button></div>
     ${canChooseSide ? `
       <label style="font-size:12px;">เลือกฝ่ายที่ยอมแพ้
         <select id="resignSideSel" class="select" style="margin-top:4px;">

@@ -1869,3 +1869,155 @@ body.ws-reconnecting #roomPill { color: #f5b342; border-color: rgba(245, 179, 66
   .piece-wrap.shatter .piece, .piece-wrap.shatter::after,
   .piece-wrap.promote-flash::before, .piece-wrap.promote-flash .king-ring { animation-duration: 1ms; }
 }
+
+/* ============================================================================
+   v5.6.3 — Training room clean-up: one line-icon set, role-based controls,
+   mobile bottom-sheet history, "your turn" cue, on-board draw counter
+   ============================================================================ */
+.ico {
+  width: 1.15em; height: 1.15em;
+  flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+  vertical-align: -0.2em;
+  pointer-events: none;
+}
+.topbar .btn { gap: 4px; }
+.topbar .btn .ico { width: 18px; height: 18px; }
+.topbar .btn-icon .ico { width: 19px; height: 19px; }
+.rail-btn .ico { width: 21px; height: 21px; }
+.rail-btn { font-size: 0; } /* the icon carries the size; the label keeps its own */
+.rail-btn small { font-size: 10.5px; }
+.cap-btn .ico { width: 17px; height: 17px; }
+.cap-btn.cap-danger { color: #ff8690; }
+body.daylight .cap-btn.cap-danger { color: #b52432; }
+.edit-name-btn .ico { width: 12px; height: 12px; }
+.side-ico { display: inline-flex; }
+.side-ico .ico { width: 17px; height: 17px; }
+.replay-btns .btn .ico { width: 16px; height: 16px; }
+.side-footer .btn .ico { width: 16px; height: 16px; }
+#undoBtn { width: 100%; }
+
+/* Mobile dock: big icon + 1–2 word label */
+.dock-btn { color: var(--text-1); font-size: 11px; gap: 3px; min-height: 52px; }
+.dock-btn .ico { width: 22px; height: 22px; }
+.dock-btn:disabled { opacity: 0.4; }
+.dock-btn[aria-expanded="true"] { border-color: #38e8ff; color: #38e8ff; }
+body.daylight .dock-btn[aria-expanded="true"] { border-color: #0f7c95; color: #0f7c95; }
+
+/* ⋮ menu */
+.menu-list { display: grid; gap: 6px; }
+.menu-section { font-size: 11px; font-weight: 800; color: var(--text-muted); margin: 6px 2px 0; letter-spacing: 0.02em; }
+.menu-section:first-child { margin-top: 0; }
+.menu-row { justify-content: flex-start; text-align: left; gap: 10px; min-height: 44px; }
+.menu-row .ico { width: 19px; height: 19px; }
+.menu-row:disabled { opacity: 0.45; }
+.menu-field { font-size: 12px; display: block; }
+.menu-field .ico { width: 15px; height: 15px; margin-right: 4px; }
+
+/* Long-press label for icon-only buttons (touch) */
+.tip-bubble {
+  position: fixed; z-index: 220;
+  padding: 6px 10px; border-radius: 8px;
+  background: var(--bg-elevated); color: var(--text-1);
+  border: 1px solid var(--line-strong);
+  font-size: 12.5px; font-weight: 700;
+  box-shadow: var(--shadow-md);
+  pointer-events: none; white-space: nowrap;
+}
+[data-tip] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* Draw-rule counter on the top edge of the board */
+.draw-counter {
+  position: absolute; top: 0; left: 50%;
+  transform: translate(-50%, -58%);
+  z-index: 30;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; line-height: 1.5; white-space: nowrap;
+  background: var(--bg-elevated); color: var(--accent-coach);
+  border: 1px solid var(--accent-coach);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+.draw-counter .dc-item:not(.hidden) ~ .dc-item:not(.hidden)::before { content: '•'; margin-right: 6px; opacity: 0.7; }
+.draw-counter.warn { background: #ffd15c; color: #1a1406; border-color: #fff1c2; animation: dcPulse 1.6s ease-in-out infinite; }
+@keyframes dcPulse { 50% { box-shadow: 0 0 0 4px rgba(255, 209, 92, 0.35); } }
+body.match-focus .draw-counter.warn { animation: none; }
+
+/* "Your turn" pulse on the player's own bar (online) */
+@keyframes turnPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 209, 92, 0.75); }
+  70% { box-shadow: 0 0 0 12px rgba(255, 209, 92, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 209, 92, 0); }
+}
+.player-bar.turn-pulse { border-color: #ffd15c; animation: turnPulse 0.7s ease-out 3; }
+body.match-focus .player-bar.turn-pulse { animation: none; box-shadow: 0 0 0 3px rgba(255, 209, 92, 0.6); }
+
+.sheet-grip { display: none; }
+
+@media (max-width: 960px) {
+  /* top bar: invite (host/coach) and members stay visible on phones */
+  .topbar-center { flex: 0 0 auto; }
+  #inviteBtn:not(.mob-show), #membersBtn:not(.mob-show) { display: none !important; }
+  .topbar .btn-sm { min-height: 32px; }
+  .mobile-dock-wrap { padding-top: 5px; }
+  .side-footer { display: none; }
+
+  /* half-height bottom sheet: the board shrinks above it and stays visible */
+  body.mobile-history-open .workspace { grid-template-rows: minmax(0, 1fr) min(44dvh, 420px); }
+  /* compact player bars while the sheet is up, so the board keeps as much room as possible */
+  body.mobile-history-open .board-stage { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+  body.mobile-history-open .player-bar { width: 100%; padding: 3px 8px; min-height: 32px; flex: 0 0 auto; }
+  body.mobile-history-open .player-sub,
+  body.mobile-history-open .piece-badge,
+  body.mobile-history-open .edit-name-btn { display: none !important; }
+  body.mobile-history-open .avatar { width: 24px; height: 24px; font-size: 11px; }
+  body.mobile-history-open .clock-box { padding: 2px 8px; font-size: 12px; }
+  body.mobile-history-open .side-panel {
+    display: flex;
+    position: relative; inset: auto;
+    z-index: 50;
+    border: 1px solid rgba(56, 224, 255, 0.3); border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35);
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: sheetUp 0.22s ease-out;
+  }
+  body.daylight.mobile-history-open .side-panel { border-color: var(--line-strong); box-shadow: 0 -8px 24px rgba(60, 40, 20, 0.16); }
+  body.mobile-history-open .mobile-dock-wrap { display: none; }
+  body.mobile-history-open .sheet-grip { display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--line-strong); margin: 7px auto 0; flex: 0 0 auto; }
+  body.mobile-history-open .side-head { padding-top: 6px; padding-bottom: 6px; }
+  body.match-focus.mobile-history-open .side-panel { animation: none; }
+}
+@keyframes sheetUp { from { transform: translateY(40%); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@media (max-width: 430px) {
+  #inviteBtn .btn-label-long { display: none; }
+  .topbar-center { gap: 3px; }
+}
+@media (max-width: 380px) {
+  body.ws-online #statePill { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-bar.turn-pulse, .draw-counter.warn { animation: none; }
+  body.mobile-history-open .side-panel { animation: none; }
+}
+
+/* v5.6.3: the Neo-Arena colour variables were declared after body.daylight with the same
+   specificity, so daylight mode kept the dark surfaces under dark text in the training room.
+   Restore the daylight palette when both classes are on. */
+body.neo-arena.daylight {
+  --bg-canvas: #f3efe6;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ece6d9;
+  --bg-chip: #f7f4ec;
+  --line: rgba(28, 36, 38, 0.14);
+  --line-strong: rgba(184, 138, 46, 0.5);
+  --accent-coach: #b88a2e;
+  --accent-coach-soft: rgba(184, 138, 46, 0.14);
+  --accent-live: #1f7a54;
+  --accent-live-soft: rgba(31, 122, 84, 0.12);
+}
+body.daylight .side-ico { color: #0f7c95; }
+body.daylight .draw-counter { background: #fff; }
+body.daylight .draw-counter.warn { background: #ffd15c; color: #1a1406; }
