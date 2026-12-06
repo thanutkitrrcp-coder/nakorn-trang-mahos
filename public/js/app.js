@@ -156,6 +156,9 @@ export function renderAll(opts = {}) {
   $('#mobCoachBtn').innerHTML = app.coachMode.active ? `${ico('play')}กลับเกม` : `${ico('teach')}สอน`;
 
   $('#coachCapsule').classList.toggle('hidden', !(app.coachMode.active && priv));
+  const showPlayHere = app.coachMode.active && priv && app.mode !== 'match';
+  if ($('#playHereBtn')) $('#playHereBtn').classList.toggle('hidden', !showPlayHere);
+  if ($('#playHereSep')) $('#playHereSep').classList.toggle('hidden', !showPlayHere);
   $('#setupBar').classList.toggle('hidden', !app.setupMode);
   if ($('#railHintsBtn')) {
     $('#railHintsBtn').classList.toggle('hidden', app.mode === 'match');
@@ -326,6 +329,23 @@ export function renderHistory() {
     }
   }
 
+  // v5.8: where the shown path leaves a line that still goes on, offer a chip back to that old line
+  const oldLineAt = new Map();
+  for (let l = app.lines[curLineId], guard = 0; l && l.parentLineId && guard < 64; guard++) {
+    const parent = app.lines[l.parentLineId];
+    if (!parent) break;
+    if (parent.moves.length - 1 > l.parentPointer) oldLineAt.set(parent.id + '@' + l.parentPointer, parent);
+    l = parent;
+  }
+  const oldLineChip = (parent, ptr) => {
+    const btn = document.createElement('button');
+    btn.className = 'move-branch-chip old-line';
+    btn.textContent = `↩ ทางเดิม: ${parent.name} (อีก ${parent.moves.length - 1 - ptr} ตา)`;
+    btn.title = 'กลับไปดู/เล่นต่อทางเดิมจากจุดนี้';
+    btn.onclick = () => navigateTo(parent.id, ptr + 1);
+    return btn;
+  };
+
   if (!path.length) {
     list.innerHTML = '<div style="padding:22px;text-align:center;color:var(--text-muted);font-size:12px;">ยังไม่มีบันทึกการเดินหมาก</div>';
   } else {
@@ -338,6 +358,7 @@ export function renderHistory() {
       chBtn.onclick = () => selectLine(ch.id);
       list.appendChild(chBtn);
     });
+    for (const [k, parent] of oldLineAt) if (k.endsWith('@-1')) list.appendChild(oldLineChip(parent, -1));
 
     for (let i = 0; i < path.length; i += 2) {
       const row = document.createElement('div');
@@ -379,6 +400,8 @@ export function renderHistory() {
           chBtn.onclick = () => selectLine(ch.id);
           list.appendChild(chBtn);
         });
+        const back = oldLineAt.get(item.lineId + '@' + item.pointer);
+        if (back) list.appendChild(oldLineChip(back, item.pointer));
       }
     }
   }
@@ -406,15 +429,26 @@ function selectLine(lineId) {
 }
 
 let navDebounceTimer = null;
+// v5.8: in practice, tapping any earlier move moves the real game there, so play can go on at once.
+// The next move opens a new variation by itself and the old line stays in the history.
+// Online only the teacher may do it (the whole room follows). In match mode, and while the
+// teacher is in teaching mode, browsing stays a view that does not change the game.
 function navigateTo(lineId, pointer) {
   const line = app.lines[lineId];
   if (!line) return;
   const ptr = Math.max(-1, Math.min(line.moves.length - 1, pointer));
+  app.selected = null; app.legalTargets = []; app.pendingCapture = null;
   if (app.room.online) {
-    if (!isPrivileged()) return toast('เฉพาะครูเลื่อนดูประวัติให้ทั้งห้องได้', 'err');
+    if (!isPrivileged()) return toast('เฉพาะครูย้อนดูหรือย้อนเกมให้ทั้งห้องได้', 'err');
+    if (!app.coachMode.active && app.mode !== 'match') {
+      setLocalLivePosition(lineId, ptr);
+      renderAll();
+      clearTimeout(navDebounceTimer);
+      navDebounceTimer = setTimeout(() => wsSend({ type: 'seek', lineId, pointer: ptr }), 35);
+      return;
+    }
     const needEnterCoach = !app.coachMode.active;
     app.coachMode = { active: true, lineId, pointer: ptr };
-    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
     renderAll();
     clearTimeout(navDebounceTimer);
     navDebounceTimer = setTimeout(() => {
@@ -422,25 +456,45 @@ function navigateTo(lineId, pointer) {
       wsSend({ type: 'coach_navigate', lineId, pointer: ptr });
     }, 35);
   } else {
-    if (app.coachMode.active) {
-      app.coachMode = { active: true, lineId, pointer: ptr };
-    } else {
-      app.activeLineId = lineId;
-      app.pointer = ptr;
-      if (ptr < 0) {
-        app.board = line.baseBoard.slice();
-        app.turn = line.baseTurn;
-        app.lastMove = null;
-      } else {
-        const m = line.moves[ptr];
-        app.board = m.afterBoard.slice();
-        app.turn = m.turnAfter;
-        app.lastMove = { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] };
-      }
-    }
-    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+    if (app.coachMode.active) app.coachMode = { active: true, lineId, pointer: ptr };
+    else setLocalLivePosition(lineId, ptr);
     renderAll();
   }
+}
+
+// Put the real game at (lineId, ptr) on this screen. "Finished" only if that position itself ends the game.
+function setLocalLivePosition(lineId, ptr) {
+  const line = app.lines[lineId];
+  app.activeLineId = lineId;
+  app.pointer = ptr;
+  if (ptr < 0) {
+    app.board = line.baseBoard.slice();
+    app.turn = line.baseTurn;
+    app.lastMove = null;
+  } else {
+    const m = line.moves[ptr];
+    app.board = m.afterBoard.slice();
+    app.turn = m.turnAfter;
+    app.lastMove = { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] };
+  }
+  const out = Core.rulesOutcome(app.board, app.turn, Core.chronologyMoves(app.lines, lineId, ptr));
+  app.status = out.done ? 'finished' : 'playing';
+  app.result = out.done ? out.result : '';
+}
+
+// v5.8: leave teaching mode and carry on the real game from the position on the board.
+function playFromHere() {
+  if (!isPrivileged() || !app.coachMode.active || app.mode === 'match') return;
+  const { lineId, pointer } = app.coachMode;
+  if (app.room.online) {
+    wsSend({ type: 'toggle_coach', active: false, playFromHere: true });
+  } else {
+    app.coachMode = { active: false, lineId, pointer };
+    app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+    if (app.lines[lineId]) setLocalLivePosition(lineId, Math.max(-1, Math.min(app.lines[lineId].moves.length - 1, pointer)));
+    renderAll();
+  }
+  toast('เล่นต่อจากตาที่แสดงอยู่ เดินตาใหม่จะเปิดทางแยกให้เอง', 'ok');
 }
 
 function jumpHistoryStep(delta) {
@@ -699,6 +753,7 @@ function bindEvents() {
     app.coachColor = b.dataset.ccolor;
     $$('[data-ccolor]').forEach(x => x.classList.toggle('active', x === b));
   });
+  if ($('#playHereBtn')) $('#playHereBtn').onclick = playFromHere;
   $('#annoUndoBtn').onclick = () => {
     const k = nodeKey();
     if (app.annoUndo[k]?.length) {

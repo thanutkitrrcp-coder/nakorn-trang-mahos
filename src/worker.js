@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.7.1
+// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.8.0
 // Phase 2.7: POST /api/report — client error reports logged to Cloudflare Workers Logs
 // Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
 //  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
@@ -535,6 +535,30 @@ export class MahosRoom extends DurableObject {
       return true;
     }
     return false;
+  }
+
+  // v5.8: move the real game to (lineId, pointer). The game is "playing" again unless that
+  // position is itself a finished one (no moves left, repetition, 32-ply count).
+  setLivePosition(room, lineId, pointer, now) {
+    const line = Core.hasLine(room.lines, lineId) ? room.lines[lineId] : room.lines.main;
+    const p = Number(pointer);
+    const ptr = Number.isFinite(p) ? Math.max(-1, Math.min(line.moves.length - 1, Math.floor(p))) : -1;
+    const st = stateAt(line, ptr);
+    room.activeLineId = line.id;
+    room.pointer = ptr;
+    room.board = st.board;
+    room.turn = st.turn;
+    room.lastMove = st.lastMove;
+    room.decision = { offer: null };
+    const outcome = Core.rulesOutcome(room.board, room.turn, Core.chronologyMoves(room.lines, line.id, ptr));
+    room.status = outcome.done ? "finished" : "playing";
+    room.result = outcome.done ? outcome.result : "";
+    if (outcome.done) {
+      room.clock.paused = true;
+      room.clock.runningSince = 0;
+    } else {
+      this.resumeClock(room, now, true);
+    }
   }
 
   // Resume the clock after the game returns to "playing" (L7)
@@ -1272,12 +1296,31 @@ export class MahosRoom extends DurableObject {
           pointer: room.pointer
         };
       } else {
+        // v5.8: "เล่นต่อจากตรงนี้" — the real game continues from the position the teacher is showing
+        if (msg.playFromHere && room.mode !== "match") {
+          room.coachMode.active = false;
+          this.setLivePosition(room, room.coachMode.lineId, room.coachMode.pointer, now);
+        }
         room.coachMode = { active: false, presenterId: null, lineId: room.activeLineId, pointer: room.pointer };
         if (room.clock.type !== "none" && room.sessionStarted && room.status === "playing") {
           room.clock.paused = false;
           room.clock.runningSince = now;
         }
       }
+      room.version += 1;
+      await this.saveRoom({ meta: true });
+      await this.scheduleNextAlarm(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
+      return;
+    }
+
+    // 4a) v5.8: jump the real game to any earlier position (practice only, Host/Coach).
+    // The next move from there opens a new variation automatically; the old line stays in the tree.
+    if (msg.type === "seek") {
+      if (!this.isPrivileged(actor)) return sendErr("เฉพาะครูย้อนเกมได้");
+      if (room.mode === "match") return sendErr("โหมดจำลองการแข่งขันไม่อนุญาตให้ย้อนตา");
+      if (room.coachMode.active) return sendErr("กำลังอยู่ในโหมดสอน");
+      this.setLivePosition(room, msg.lineId, msg.pointer, now);
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);

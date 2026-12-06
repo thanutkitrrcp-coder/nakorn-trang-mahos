@@ -308,6 +308,56 @@ test('L9: broadcasts without tree changes omit lines; revisions tell clients whe
   assert.ok(ws.last('state').room.lines);
 });
 
+test('v5.8: teacher seeks back in practice, the next move opens a variation and keeps the old line', async () => {
+  const { ctx, room, host } = await newRoom();
+  const ws = await connect(room, ctx, host.token);
+  let b = Core.initialBoard(), t = 'red';
+  for (let i = 0; i < 3; i++) {
+    const path = legalPaths(b, t)[0];
+    await send(room, ws, { type: 'move', mutationId: 'm' + i, path });
+    b = room.room.board; t = room.room.turn;
+  }
+  assert.equal(room.room.lines.main.moves.length, 3);
+  await send(room, ws, { type: 'seek', lineId: 'main', pointer: 0 });
+  assert.equal(room.room.pointer, 0);
+  assert.equal(room.room.coachMode.active, false);
+  assert.equal(room.room.status, 'playing');
+  const at = room.room.lines.main.moves[0];
+  assert.deepEqual(room.room.board, at.afterBoard);
+  const alt = legalPaths(at.afterBoard, at.turnAfter).find(p => !Core.samePath(p, room.room.lines.main.moves[1].path));
+  await send(room, ws, { type: 'move', mutationId: 'alt', path: alt });
+  assert.notEqual(room.room.activeLineId, 'main');
+  assert.equal(room.room.lines[room.room.activeLineId].parentPointer, 0);
+  assert.equal(room.room.lines.main.moves.length, 3); // old line kept
+});
+
+test('v5.8: students cannot seek, match mode cannot seek', async () => {
+  const { ctx, room, host } = await newRoom();
+  const ws = await connect(room, ctx, host.token);
+  await send(room, ws, { type: 'move', mutationId: 'a', path: legalPaths(Core.initialBoard(), 'red')[0] });
+  const st = (await call(room, '/join', { name: 'นักเรียน', desiredRole: 'player' })).data;
+  const sws = await connect(room, ctx, st.token);
+  await send(room, sws, { type: 'seek', lineId: 'main', pointer: -1 });
+  assert.equal(room.room.pointer, 0);
+  room.room.mode = 'match';
+  await send(room, ws, { type: 'seek', lineId: 'main', pointer: -1 });
+  assert.equal(room.room.pointer, 0);
+});
+
+test('v5.8: play on from the teaching position', async () => {
+  const { ctx, room, host } = await newRoom();
+  const ws = await connect(room, ctx, host.token);
+  await send(room, ws, { type: 'move', mutationId: 'a', path: legalPaths(Core.initialBoard(), 'red')[0] });
+  await send(room, ws, { type: 'move', mutationId: 'b', path: legalPaths(room.room.board, room.room.turn)[0] });
+  await send(room, ws, { type: 'toggle_coach', active: true });
+  await send(room, ws, { type: 'coach_navigate', lineId: 'main', pointer: -1 });
+  await send(room, ws, { type: 'toggle_coach', active: false, playFromHere: true });
+  assert.equal(room.room.coachMode.active, false);
+  assert.equal(room.room.pointer, -1);
+  assert.equal(room.room.turn, 'red');
+  assert.deepEqual(room.room.board, Core.initialBoard());
+});
+
 test('M8 support / coach_navigate rejects prototype keys safely', async () => {
   const { ctx, room, host } = await newRoom();
   const ws = await connect(room, ctx, host.token);
