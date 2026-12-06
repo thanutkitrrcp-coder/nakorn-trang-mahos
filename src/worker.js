@@ -391,7 +391,7 @@ export class MahosRoom extends DurableObject {
 
   // ---------------- SPLIT STORAGE LAYER ----------------
   async loadRoom() {
-    if (this.room) return this.room;
+    if (this.room) { this.endPracticeTeaching(this.room); return this.room; }
 
     // 1) Split-key schema ("meta", "line:*", "ann:*")
     const meta = await this.ctx.storage.get("meta");
@@ -433,6 +433,7 @@ export class MahosRoom extends DurableObject {
       };
       delete this.room.lineIds;
       delete this.room.annKeys;
+      this.endPracticeTeaching(this.room);
       return this.room;
     }
 
@@ -570,6 +571,19 @@ export class MahosRoom extends DurableObject {
     } else {
       this.resumeClock(room, now, true);
     }
+  }
+
+  // v5.12.3: practice rooms have one board only (no separate teaching board). A practice room that
+  // is still showing a teaching board (made before this version) carries on the real game from
+  // the position on that board, the same as the old "เล่นต่อจากตรงนี้".
+  endPracticeTeaching(room, now = Date.now()) {
+    if (!room || room.mode === "match" || !room.coachMode || !room.coachMode.active) return false;
+    room.coachMode.active = false;
+    if (Core.hasLine(room.lines, room.coachMode.lineId)) {
+      this.setLivePosition(room, room.coachMode.lineId, room.coachMode.pointer, now);
+    }
+    room.coachMode = { active: false, presenterId: null, lineId: room.activeLineId, pointer: room.pointer };
+    return true;
   }
 
   // Resume the clock after the game returns to "playing" (L7)
@@ -1296,6 +1310,8 @@ export class MahosRoom extends DurableObject {
       if (!this.isPrivileged(actor)) return sendErr("เฉพาะ Host/Coach เท่านั้น");
       if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตเปิดโหมดสอนระหว่างการแข่งขัน");
       const active = !!msg.active;
+      // v5.12.3: the review board exists only in match rooms; practice rooms rewind the real game
+      if (active && room.mode !== "match") return sendErr("ห้องฝึกไม่มีโหมดสอนแล้ว กดย้อนตาแล้วเดินต่อได้เลย หรือกดปุ่ม ✎ วาด เพื่ออธิบาย");
       if (active) {
         this.syncClockBeforeChange(room, now);
         room.clock.paused = true;

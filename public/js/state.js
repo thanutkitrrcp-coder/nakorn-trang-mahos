@@ -83,6 +83,7 @@ export const app = {
   // 2-State UI: Live vs Coach/Explore
   coachMode: { active: false, lineId: 'main', pointer: -1 },
   coachTool: 'move',
+  drawTools: false,             // v5.12.3: the teacher's drawing toolbar on the real board (practice)
   coachColor: 'gold',
   drawing: null,
   inlineTextPos: null,
@@ -181,6 +182,21 @@ export function isHost() {
 
 export function isPrivileged() {
   return !app.room.online || isHost() || app.room.me?.role === 'coach';
+}
+
+// v5.12.3: practice rooms have no separate teaching board any more. Teaching mode is only the
+// review board of a match room; everywhere else the teacher draws straight on the real game.
+export function teachingModeAllowed() {
+  return app.mode === 'match';
+}
+
+export function drawToolsOpen() {
+  return isPrivileged() && (app.coachMode.active || app.drawTools);
+}
+
+// A drawing tool (not the move hand) is picked: taps draw instead of moving pieces
+export function drawingActive() {
+  return app.coachTool !== 'move' && drawToolsOpen();
 }
 
 export function getSeatDisplayName(side) {

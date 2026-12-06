@@ -344,24 +344,46 @@ test('v5.8: students cannot seek, match mode cannot seek', async () => {
   assert.equal(room.room.pointer, 0);
 });
 
-test('v5.8: play on from the teaching position', async () => {
+test('v5.12.3: practice rooms have one board; a room left on a teaching board continues from it', async () => {
   const { ctx, room, host } = await newRoom();
   const ws = await connect(room, ctx, host.token);
   await send(room, ws, { type: 'move', mutationId: 'a', path: legalPaths(Core.initialBoard(), 'red')[0] });
   await send(room, ws, { type: 'move', mutationId: 'b', path: legalPaths(room.room.board, room.room.turn)[0] });
+  ws.clear();
   await send(room, ws, { type: 'toggle_coach', active: true });
-  await send(room, ws, { type: 'coach_navigate', lineId: 'main', pointer: -1 });
-  await send(room, ws, { type: 'toggle_coach', active: false, playFromHere: true });
+  assert.equal(room.room.coachMode.active, false);
+  assert.ok(ws.last('error'));
+  // A room saved by an older version while on a teaching board (teacher showing the start position)
+  room.room.coachMode = { active: true, presenterId: host.memberId, lineId: 'main', pointer: -1 };
+  await room.loadRoom(); // every command loads the room first
   assert.equal(room.room.coachMode.active, false);
   assert.equal(room.room.pointer, -1);
   assert.equal(room.room.turn, 'red');
   assert.deepEqual(room.room.board, Core.initialBoard());
+  assert.equal(room.room.lines.main.moves.length, 2); // the moves stay in the history
+  // ...and the next move from there opens a variation on the real game
+  await send(room, ws, { type: 'move', mutationId: 'c', path: legalPaths(Core.initialBoard(), 'red')[1] });
+  assert.notEqual(room.room.activeLineId, 'main');
+  assert.equal(room.room.coachMode.active, false);
+});
+
+test('v5.12.3: match rooms keep the review board, and still not during a live match', async () => {
+  const { ctx, room, host } = await newRoom({ mode: 'match' });
+  const ws = await connect(room, ctx, host.token);
+  await send(room, ws, { type: 'toggle_coach', active: true });
+  assert.equal(room.room.coachMode.active, true); // match not started yet
+  await send(room, ws, { type: 'toggle_coach', active: false });
+  room.room.sessionStarted = true;
+  room.room.status = 'playing';
+  await send(room, ws, { type: 'toggle_coach', active: true });
+  assert.equal(room.room.coachMode.active, false);
 });
 
 test('M8 support / coach_navigate rejects prototype keys safely', async () => {
-  const { ctx, room, host } = await newRoom();
+  const { ctx, room, host } = await newRoom({ mode: 'match' });
   const ws = await connect(room, ctx, host.token);
   await send(room, ws, { type: 'toggle_coach', active: true });
+  assert.equal(room.room.coachMode.active, true);
   await send(room, ws, { type: 'coach_navigate', lineId: '__proto__', pointer: 3 });
   assert.equal(room.room.coachMode.lineId, 'main');
   await send(room, ws, { type: 'move_meta', lineId: 'constructor', pointer: 0, comment: 'x' });
@@ -522,7 +544,7 @@ test('Reports (v5.8.1): a typed "แจ้งปัญหา" note is logged at 
 });
 
 test('v5.12.1: history steps are echoed with their number so the teacher screen does not jump back', async () => {
-  const { ctx, room, host } = await newRoom();
+  const { ctx, room, host } = await newRoom({ mode: 'practice' });
   const ws = await connect(room, ctx, host.token);
   let b = Core.initialBoard(), t = 'red';
   for (let i = 0; i < 3; i++) {
@@ -531,6 +553,8 @@ test('v5.12.1: history steps are echoed with their number so the teacher screen 
   }
   const st = (await call(room, '/join', { name: 'คนดู', desiredRole: 'observer' })).data;
   const ows = await connect(room, ctx, st.token);
+  room.room.mode = 'match'; // the review board is only in match rooms (v5.12.3), not during a live match
+  room.room.status = 'finished';
   await send(room, ws, { type: 'toggle_coach', active: true });
   ws.clear(); ows.clear();
   await send(room, ws, { type: 'coach_navigate', lineId: 'main', pointer: 1, navSeq: 7 });
@@ -540,6 +564,8 @@ test('v5.12.1: history steps are echoed with their number so the teacher screen 
   assert.equal(m.lastEvent, 'navigate');
   assert.equal(ows.last('state').room.coachMode.pointer, 1); // the room still follows the teacher
   await send(room, ws, { type: 'toggle_coach', active: false });
+  room.room.mode = 'practice';
+  room.room.status = 'playing';
   ws.clear();
   await send(room, ws, { type: 'seek', lineId: 'main', pointer: 0, navSeq: 8 });
   m = ws.last('state');

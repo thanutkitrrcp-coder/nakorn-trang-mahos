@@ -5,7 +5,7 @@ import * as Core from '/mahos-core.js';
 import {
   app, hooks, sqNodes, pieceNodes, $, toast, escapeHtml, newClientId,
   isPrivileged, viewLineId, viewPointer, viewState, nodeKey,
-  currentAnnotations, toScreenPt, toCanonPt, cellToScreenRC
+  currentAnnotations, toScreenPt, toCanonPt, cellToScreenRC, drawingActive
 } from './state.js';
 import { playWoodSound, playSound } from './audio.js';
 
@@ -377,6 +377,7 @@ export function pushAnnotations() {
 
 function canMoveCurrentBoard(side) {
   if (app.setupMode) return isPrivileged();
+  if (drawingActive()) return false;
   if (app.coachMode.active) return isPrivileged() && app.coachTool === 'move';
   if (app.status === 'finished') return false;
   if (!app.room.online) {
@@ -402,7 +403,7 @@ function handleSetupTap(idx) {
 
 export function handleSquareTap(idx) {
   if (app.setupMode) { handleSetupTap(idx); return; }
-  if (app.coachMode.active && app.coachTool !== 'move') return;
+  if (drawingActive()) return;
 
   const vs = viewState();
   const board = app.pendingCapture ? app.pendingCapture.workBoard : vs.board;
@@ -536,7 +537,7 @@ export function executeStep(from, target, dragDropPos = null) {
 export function bindBoardPointer() {
   const grid = $('#boardGrid');
   grid.addEventListener('pointerdown', (e) => {
-    if (app.coachMode.active && app.coachTool !== 'move') return;
+    if (drawingActive()) return;
     const sq = e.target.closest('.sq.dark');
     if (!sq) return;
     const idx = Number(sq.dataset.idx);
@@ -703,7 +704,7 @@ export function bindAnnotationPointer() {
   };
 
   svg.addEventListener('pointerdown', (e) => {
-    if (!app.coachMode.active || !isPrivileged() || app.coachTool === 'move') return;
+    if (!drawingActive()) return;
     e.preventDefault();
     const pt = getPt(e);
     const tool = app.coachTool;
