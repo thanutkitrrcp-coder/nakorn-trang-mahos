@@ -6,7 +6,8 @@ import {
   app, hooks, $, $$, NAME_KEY, toast, escapeHtml,
   isHost, isPrivileged, getSeatDisplayName, canEditSeatName,
   viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette, ico, setMoveHints,
-  PALETTE_ORDER, PALETTE_NAMES, activePalette, choosePalette
+  PALETTE_ORDER, PALETTE_NAMES, activePalette, choosePalette,
+  teachingModeAllowed, drawToolsOpen, drawingActive
 } from './state.js';
 import { playWoodSound, playSound, haptic } from './audio.js';
 import {
@@ -120,7 +121,7 @@ export function renderAll(opts = {}) {
   document.body.classList.toggle('coach-mode', app.coachMode.active);
   document.body.classList.toggle('is-priv', priv);
   document.body.classList.toggle('ws-online', online);
-  document.body.classList.toggle('coach-drawing', app.coachMode.active && priv && app.coachTool !== 'move');
+  document.body.classList.toggle('coach-drawing', drawingActive());
 
   // Top status pills
   // H5: show clearly when the room connection is down (moves are queued until it is back)
@@ -136,7 +137,7 @@ export function renderAll(opts = {}) {
   $('#statePillText').textContent = app.setupMode
     ? 'ตั้งกระดาน'
     : (app.coachMode.active
-        ? 'ครูกำลังสอน'
+        ? 'ดูย้อนหลัง'
         : (app.mode === 'match' ? (compactTop ? 'แข่งขัน' : 'จำลองแข่งขัน') : (compactTop ? 'เล่นจริง' : 'โหมดเล่นจริง')));
 
   // Role-based controls (v5.6.3 item 1: controls a role can never use are hidden, not greyed out)
@@ -150,14 +151,23 @@ export function renderAll(opts = {}) {
   $('#meetBtn').classList.toggle('hidden', !online || (!app.room.meetUrl && !priv));
   $('#setupTopBtn').classList.toggle('hidden', !priv || (app.mode === 'match' && app.status === 'playing' && app.room.sessionStarted));
 
-  const showCoach = priv && !(app.mode === 'match' && app.status === 'playing');
+  // v5.12.3: one board. In practice the button opens the drawing tools on the real board;
+  // only a match room keeps a separate review board (rewinding a match would restart it).
+  const review = teachingModeAllowed();
+  const showCoach = priv && !(review && app.status === 'playing' && !app.coachMode.active);
   $('#coachToggleBtn').classList.toggle('hidden', !showCoach);
-  $('#coachToggleBtn').innerHTML = app.coachMode.active ? `${ico('play')} กลับเกมจริง` : `${ico('teach')} เริ่มสอน`;
-  $('#coachToggleBtn').className = app.coachMode.active ? 'btn btn-live' : 'btn btn-coach';
   $('#mobCoachBtn').classList.toggle('hidden', !showCoach);
-  $('#mobCoachBtn').innerHTML = app.coachMode.active ? `${ico('play')}กลับเกม` : `${ico('teach')}สอน`;
+  if (review || app.coachMode.active) {
+    $('#coachToggleBtn').innerHTML = app.coachMode.active ? `${ico('play')} กลับเกม` : `${ico('teach')} ดูย้อนหลัง`;
+    $('#coachToggleBtn').className = app.coachMode.active ? 'btn btn-live' : 'btn btn-coach';
+    $('#mobCoachBtn').innerHTML = app.coachMode.active ? `${ico('play')}กลับเกม` : `${ico('teach')}ย้อนดู`;
+  } else {
+    $('#coachToggleBtn').innerHTML = app.drawTools ? `${ico('pen')} ปิดเครื่องมือวาด` : `${ico('pen')} วาด`;
+    $('#coachToggleBtn').className = app.drawTools ? 'btn btn-live' : 'btn btn-coach';
+    $('#mobCoachBtn').innerHTML = app.drawTools ? `${ico('pen')}ปิดวาด` : `${ico('pen')}วาด`;
+  }
 
-  $('#coachCapsule').classList.toggle('hidden', !(app.coachMode.active && priv));
+  $('#coachCapsule').classList.toggle('hidden', !drawToolsOpen());
   const showPlayHere = app.coachMode.active && priv && app.mode !== 'match';
   if ($('#playHereBtn')) $('#playHereBtn').classList.toggle('hidden', !showPlayHere);
   if ($('#playHereSep')) $('#playHereSep').classList.toggle('hidden', !showPlayHere);
@@ -595,6 +605,14 @@ function toggleSound() {
 
 function toggleCoachMode() {
   if (!isPrivileged()) return;
+  // v5.12.3: practice rooms (and the offline board) have no teaching board: toggle the drawing tools
+  if (!teachingModeAllowed() && !app.coachMode.active) {
+    app.drawTools = !app.drawTools;
+    app.coachTool = 'move';
+    document.querySelectorAll('[data-ctool]').forEach(x => x.classList.toggle('active', x.dataset.ctool === 'move'));
+    renderAll();
+    return;
+  }
   if (app.mode === 'match' && app.status === 'playing') return toast('ไม่อนุญาตเปิดโหมดสอนระหว่างการแข่งขัน', 'err');
   const next = !app.coachMode.active;
   if (app.room.online) {
@@ -689,7 +707,8 @@ function bindEvents() {
     app.mode = 'practice';
     app.setupMode = false;
     app.playerA = $('#hubNameInput').value.trim() || 'ผู้เล่น A';
-    app.coachMode = { active: true, lineId: app.activeLineId, pointer: app.pointer };
+    app.coachMode = { active: false, lineId: app.activeLineId, pointer: app.pointer };
+    app.drawTools = true; // v5.12.3: teach live = the real board with the drawing tools open
     app.coachTool = 'move';
     enterWorkspace();
   };
