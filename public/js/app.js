@@ -297,7 +297,8 @@ export function gameControls() {
     newGameRole: priv && !pz,
     newGameNow: priv && !pz && !matchLive,
     undoRole: priv && app.mode !== 'match',
-    undoNow: priv && app.mode !== 'match' && (vs.pointer >= 0 || !!app.pendingCapture)
+    // a variation at its first position can still step back into the line it came from
+    undoNow: priv && app.mode !== 'match' && (vs.pointer >= 0 || vs.lineId !== 'main' || !!app.pendingCapture)
   };
 }
 
@@ -862,7 +863,11 @@ function bindEvents() {
   // Board controls & 3 Separate Game Decision Buttons
   const doUndo = () => {
     if (app.pendingCapture) { app.pendingCapture = null; app.selected = null; app.legalTargets = []; renderBoard(); return; }
-    if (app.room.online) wsSend({ type: 'undo' });
+    // v5.13.3: online, "ย้อนตา" steps back on this screen at once, like the ‹ button (the server
+    // follows with the step number, v5.12.1). It used to wait for the server and step from
+    // wherever the server was, so a few quick taps on a slow connection showed nothing and
+    // then landed several moves back, often at the start.
+    if (app.room.online) jumpHistoryStep(-1);
     else if (puzzleActive() && !app.coachMode.active) puzzleUndo(); // v5.10
     else if (aiActive() && !app.coachMode.active) aiUndo(() => jumpHistoryStep(-1)); // v5.9: back to the student's turn
     else jumpHistoryStep(-1);
