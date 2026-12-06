@@ -7,7 +7,7 @@ import {
   isPrivileged, viewLineId, viewPointer, viewState, nodeKey,
   currentAnnotations, toScreenPt, toCanonPt, cellToScreenRC
 } from './state.js';
-import { playWoodSound } from './audio.js';
+import { playWoodSound, playSound } from './audio.js';
 
 const { P } = Core;
 let lastLaserSent = 0;
@@ -101,6 +101,21 @@ export function renderBoard(animateFrom = null, animateTo = null, dragDropPos = 
   const layer = $('#pieceLayer');
   const activeIndices = new Set();
 
+  // v5.6.1: keep the moving piece's own node (re-key it from its old square to the new one),
+  // so only captured pieces leave the board and can play their shatter effect.
+  if (animateTo !== null && animateTo !== undefined && board[animateTo] && !pieceNodes.has(animateTo)) {
+    const sideCls = Core.sideOf(board[animateTo]) === 'red' ? 'red' : 'black';
+    // the mover is the only node of the moving side whose square is now empty (captured pieces are the other side)
+    const fromIdx = [...pieceNodes.keys()].find(k => !board[k] &&
+      pieceNodes.get(k).firstElementChild?.classList.contains(sideCls));
+    if (fromIdx !== undefined) {
+      const moving = pieceNodes.get(fromIdx);
+      pieceNodes.delete(fromIdx);
+      pieceNodes.set(animateTo, moving);
+      moving.dataset.idx = animateTo;
+    }
+  }
+
   for (let idx = 0; idx < 32; idx++) {
     const val = board[idx];
     if (!val) continue;
@@ -129,6 +144,13 @@ export function renderBoard(animateFrom = null, animateTo = null, dragDropPos = 
       (app.selected === idx ? ' lifted' : '') +
       (forcedSet.has(idx) ? ' forced' : '');
     if (kingNow && !hadKing) {
+      // v5.6.1: gold flash when a piece on the board becomes a king (not on first draw / history jumps)
+      if (!isNew && animateTo === idx && !app.matchFocus) {
+        wrap.classList.remove('promote-flash');
+        void wrap.offsetWidth;
+        wrap.classList.add('promote-flash');
+        setTimeout(() => wrap.classList.remove('promote-flash'), 900);
+      }
       const kr = document.createElement('span');
       kr.className = 'king-ring';
       kr.textContent = 'H';
@@ -160,8 +182,15 @@ export function renderBoard(animateFrom = null, animateTo = null, dragDropPos = 
 
   for (const [prevIdx, prevWrap] of pieceNodes.entries()) {
     if (!activeIndices.has(prevIdx)) {
-      prevWrap.remove();
       pieceNodes.delete(prevIdx);
+      // v5.6.1: a captured piece shatters and fades (~0.3 s) during a move, so students see what was taken.
+      // History jumps, resets and Match Focus still remove pieces instantly.
+      if (animateTo !== null && animateTo !== undefined && !app.matchFocus) {
+        prevWrap.classList.add('shatter');
+        setTimeout(() => prevWrap.remove(), 340);
+      } else {
+        prevWrap.remove();
+      }
     }
   }
 
@@ -358,6 +387,7 @@ export function handleSquareTap(idx) {
   const turn = app.pendingCapture ? app.pendingCapture.turnBefore : vs.turn;
 
   if (!canMoveCurrentBoard(turn)) {
+    playSound('illegal');
     if (app.status === 'finished') toast('เกมจบแล้ว กดเริ่มเกมใหม่เพื่อเล่นต่อ');
     else if (app.room.online && !app.room.sessionStarted) toast('รอเริ่มการแข่งขันก่อน');
     else toast('ยังไม่ถึงตาของคุณ');
@@ -367,13 +397,14 @@ export function handleSquareTap(idx) {
   if (app.selected !== null) {
     const hit = app.legalTargets.find(t => t.to === idx);
     if (hit) { executeStep(app.selected, hit); return; }
-    if (app.pendingCapture) { toast('ต้องกินต่อด้วยหมากตัวเดิม', 'err'); return; }
+    if (app.pendingCapture) { playSound('illegal'); toast('ต้องกินต่อด้วยหมากตัวเดิม', 'err'); return; }
   }
 
   const piece = board[idx];
   if (piece && Core.sideOf(piece) === turn) {
     const legal = Core.legalForPiece(board, idx, turn);
     if (!legal.length) {
+      playSound('illegal');
       toast(Core.allCaptures(board, turn).length ? 'มีตาบังคับกินบนกระดาน' : 'หมากตัวนี้ไม่มีตาเดิน', 'err');
       return;
     }
@@ -458,8 +489,7 @@ export function executeStep(from, target, dragDropPos = null) {
     const out = Core.rulesOutcome(app.board, app.turn, chrono);
     if (out.done) {
       app.status = 'finished';
-      app.result = out.result;
-      playWoodSound('king');
+      app.result = out.result; // the end-of-game sound plays from renderAll (app.js)
     }
   }
 
@@ -615,6 +645,7 @@ export function bindBoardPointer() {
         executeStep(d.from, hit, { px: dropPx, py: dropPy });
         return;
       }
+      playSound('illegal'); // dropped on a square the piece cannot reach
     }
     renderBoard(null, d.from, { px: dropPx, py: dropPy });
   };

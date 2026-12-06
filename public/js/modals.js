@@ -9,6 +9,7 @@ import {
 } from './state.js';
 import { renderQrToCanvas } from './qr.js';
 import { renderBoard } from './board.js';
+import { playSound } from './audio.js';
 import { wsSend, createOnlineRoom, joinOnlineRoom } from './ws.js';
 
 export function openRenameModal({ side = null, targetMemberId = null, currentName = '', title = '✎ แก้ไขชื่อผู้เล่น' } = {}) {
@@ -329,6 +330,9 @@ export function openMoreModal() {
       ${isPrivileged() ? `<button id="mSetup" class="btn">⚙ ตั้งกระดาน / โจทย์ฝึก (Smart Setup)</button>` : ''}
       <button id="mHints" class="btn">◎ ตัวช่วยทางเดิน (Move Hints): ${app.moveHints ? 'เปิดอยู่' : 'ปิดอยู่'}</button>
       <button id="mFocus" class="btn">⚡ โหมดประหยัดเอฟเฟกต์ (Match Focus): ${app.matchFocus ? 'เปิด' : 'ปิด'}</button>
+      <label style="font-size:12px;">🔊 ความดังเสียง <span id="mVolumeVal">${Math.round(app.volume * 100)}%</span>${app.soundOn ? '' : ' (ปิดเสียงอยู่)'}
+        <input id="mVolume" type="range" min="0" max="100" step="5" value="${Math.round(app.volume * 100)}" style="width:100%;margin-top:4px;accent-color:#38e8ff;">
+      </label>
       <button id="mTheme" class="btn">${app.theme === 'daylight' ? '🌙 สลับเป็น Studio Dark' : '☀ สลับเป็น Daylight Paper'}</button>
       <label style="font-size:12px;">ชุดสีตัวหมาก
         <select id="mPalette" class="select" style="margin-top:4px;">
@@ -342,6 +346,8 @@ export function openMoreModal() {
     </div>
   `);
   $('#mPalette').value = app.palette;
+  $('#mVolume').oninput = () => { app.volume = Number($('#mVolume').value) / 100; $('#mVolumeVal').textContent = $('#mVolume').value + '%'; };
+  $('#mVolume').onchange = () => { localStorage.setItem('ntmto_volume', String(app.volume)); playSound('move'); };
   $('#mPalette').onchange = () => { app.palette = $('#mPalette').value; localStorage.setItem('ntmto_v55_palette', app.palette); applyThemeAndPalette(); };
   if ($('#mRenameMe')) $('#mRenameMe').onclick = () => openRenameModal({ targetMemberId: app.room.me?.memberId, currentName: app.room.me?.name || '', title: '✎ แก้ไขชื่อของคุณ' });
   if ($('#mRenameA')) $('#mRenameA').onclick = () => openRenameModal({ side: 'red', currentName: app.playerA, title: '✎ แก้ไขชื่อผู้เล่นฝ่าย A' });
