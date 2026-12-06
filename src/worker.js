@@ -344,6 +344,13 @@ function stateAt(line, ptr) {
   };
 }
 
+// v5.12.1: tell the teacher's screen which of its history steps this update answers
+export function navEcho(msg, actor) {
+  const seq = Number(msg && msg.navSeq);
+  if (!actor || !Number.isInteger(seq) || seq < 1 || seq > 1e9) return {};
+  return { lastEvent: "navigate", navBy: actor.memberId, navSeq: seq };
+}
+
 // H2/M6: rebuild ephemeral payloads from scratch so nothing user-controlled reaches other screens raw.
 export function sanitizeEphemeral(kind, data) {
   if (kind === "laser") {
@@ -1328,7 +1335,7 @@ export class MahosRoom extends DurableObject {
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room, {}, { lines: false, ann: false });
+      this.broadcastState(room, navEcho(msg, actor), { lines: false, ann: false });
       return;
     }
 
@@ -1343,7 +1350,7 @@ export class MahosRoom extends DurableObject {
       room.coachMode.pointer = ptr;
       room.version += 1;
       await this.saveRoom({ meta: true });
-      this.broadcastState(room, {}, { lines: false, ann: false });
+      this.broadcastState(room, navEcho(msg, actor), { lines: false, ann: false });
       return;
     }
 
