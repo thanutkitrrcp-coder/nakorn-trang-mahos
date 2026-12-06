@@ -1511,6 +1511,8 @@ body.daylight .left-rail { background: rgba(255, 255, 255, 0.85); }
 .rail-btn small { font-size: 10px; font-weight: 700; color: var(--text-2); }
 .rail-btn:hover { border-color: #38e8ff; box-shadow: 0 0 14px rgba(56, 232, 255, 0.25); transform: translateY(-1px); }
 .rail-btn.active { border-color: #ffd15c; background: rgba(255, 209, 92, 0.16); color: #ffd15c; }
+.rail-btn.locked { opacity: 0.45; }
+.rail-btn.locked:hover { border-color: var(--line, rgba(255,255,255,.12)); box-shadow: none; transform: none; }
 body.daylight .rail-btn { background: var(--bg-chip); }
 
 .rail-palette-sel { width: 52px; padding: 4px 2px; font-size: 10px; text-align: center; border-radius: 8px; }

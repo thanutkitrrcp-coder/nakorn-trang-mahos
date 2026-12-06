@@ -415,3 +415,36 @@ test('Reports: WS problems are warnings; bad input, other sites, big bodies and 
   });
   assert.equal(ok, 20, '20 reports per minute per IP');
 });
+
+test('Room colours: the teacher picks the piece colours for everyone; students cannot; late joiners get them', async () => {
+  const { ctx, room, host } = await newRoom({ palette: 'pearl' });
+  assert.equal(host.room.palette, 'pearl');
+  const p2 = (await call(room, '/join', { name: 'นักเรียน', desiredRole: 'player' })).data;
+  assert.equal(p2.room.palette, 'pearl');
+  const hostWs = await connect(room, ctx, host.token);
+  const p2Ws = await connect(room, ctx, p2.token);
+
+  await send(room, hostWs, { type: 'seat_action', action: 'set_palette', palette: 'green' });
+  assert.equal(p2Ws.last('state').room.palette, 'green');
+  assert.equal(hostWs.last('state').room.palette, 'green');
+
+  p2Ws.clear();
+  await send(room, p2Ws, { type: 'seat_action', action: 'set_palette', palette: 'blue' });
+  assert.match(p2Ws.last('error').message, /ครูเป็นผู้เลือก/);
+  assert.equal(room.room.palette, 'green');
+
+  await send(room, hostWs, { type: 'seat_action', action: 'set_palette', palette: '__proto__' });
+  assert.equal(room.room.palette, 'green');
+
+  // Saved with the room, so it survives a reload and reaches someone who joins later
+  room.room = null;
+  const late = (await call(room, '/join', { name: 'มาสาย', desiredRole: 'observer' })).data;
+  assert.equal(late.room.palette, 'green');
+});
+
+test('Room colours: unknown colours fall back to the default set; old rooms read as the default', async () => {
+  const { room, host } = await newRoom({ palette: 'rainbow' });
+  assert.equal(host.room.palette, 'neo');
+  delete room.room.palette;
+  assert.equal(room.publicRoom(room.room).palette, 'neo');
+});

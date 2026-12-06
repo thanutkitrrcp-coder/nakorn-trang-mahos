@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.7.0
+// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.7.1
 // Phase 2.7: POST /api/report — client error reports logged to Cloudflare Workers Logs
 // Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
 //  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
@@ -36,6 +36,13 @@ const MAX_ANN_ITEMS = 120;                    // Max shapes per board position
 const WS_RATE_WINDOW_MS = 5000;
 const WS_MAX_DURABLE_PER_WIN = 30;
 const WS_MAX_EPHEMERAL_PER_WIN = 200;
+
+// v5.7.1: piece colour sets the client knows (public/js/state.js PALETTES). Unknown values are dropped.
+const PALETTE_IDS = ["neo", "pearl", "classic", "blue", "green"];
+function cleanPalette(v) {
+  const id = String(v || "");
+  return PALETTE_IDS.includes(id) ? id : "";
+}
 
 // Rate limiting (L4/M4): uses Cloudflare Rate Limiting bindings (CREATE_LIMITER / JOIN_LIMITER in
 // wrangler.jsonc) when available, otherwise falls back to a per-isolate in-memory window.
@@ -701,6 +708,7 @@ export class MahosRoom extends DurableObject {
       title: room.title,
       notes: room.notes,
       meetUrl: room.meetUrl || "",
+      palette: cleanPalette(room.palette) || "neo", // rooms made before v5.7.1 start on the default set
       joinPolicy: room.joinPolicy,
       sessionStarted: !!room.sessionStarted,
       board: room.board,
@@ -878,6 +886,7 @@ export class MahosRoom extends DurableObject {
         title: String(body.title || "ห้องฝึกซ้อมออนไลน์").slice(0, 120),
         notes: String(body.notes || "").slice(0, 4000),
         meetUrl: String(body.meetUrl || "").trim().slice(0, 300),
+        palette: cleanPalette(body.palette) || "neo", // v5.7.1: the room's piece colours, chosen by the teacher
         joinPolicy: "choose",
         sessionStarted,
         board: pos.board,
@@ -1538,6 +1547,13 @@ export class MahosRoom extends DurableObject {
         const meet = String(msg.meetUrl || "").trim().slice(0, 300);
         if (meet && !/^https:\/\//i.test(meet)) return sendErr("ลิงก์ต้องขึ้นต้นด้วย https://");
         room.meetUrl = meet;
+      } else if (act === "set_palette") {
+        // v5.7.1: one set of piece colours per room, so "ฝ่ายแดงเดิน" means the same on every screen
+        if (!this.isPrivileged(actor)) return sendErr("ครูเป็นผู้เลือกสีตัวหมากของห้องนี้");
+        const pal = cleanPalette(msg.palette);
+        if (!pal) return sendErr("ไม่รู้จักชุดสีนี้");
+        if (pal === (cleanPalette(room.palette) || "neo")) return;
+        room.palette = pal;
       } else if (act === "set_clock") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้นที่ตั้งเวลาได้");
         if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตเปลี่ยนเวลาระหว่างการแข่งขัน"); // H3
