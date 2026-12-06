@@ -355,7 +355,7 @@ export class Engine {
     const moves = this.generate(this.side);
     if (!moves.length) return null;
     const pathOf = (m) => m.path.slice();
-    if (moves.length === 1) return { path: pathOf(moves[0]), score: 0, depth: 0, nodes: 0, forced: true };
+    if (moves.length === 1 && !opts.exact) return { path: pathOf(moves[0]), score: 0, depth: 0, nodes: 0, forced: true };
     this.deadline = Date.now() + (opts.timeMs ?? STRONG_LEVEL.timeMs);
     this.nodes = 0;
     this.history.fill(0);
@@ -377,6 +377,8 @@ export class Engine {
     order.sort((a, b) => b.m.caps.length - a.m.caps.length);
     let result = null;
     const maxDepth = opts.maxDepth || 64;
+    // opts.exact (game analysis): every root move gets an exact score, returned in result.scores
+    const exact = !!opts.exact;
     for (let depth = 1; depth <= maxDepth; depth++) {
       try {
         let alpha = -WIN - 1;
@@ -395,7 +397,7 @@ export class Engine {
             if (irr) this.sp = this.base = 0;
             this.stLo[this.sp] = this.lo; this.stHi[this.sp] = this.hi; this.sp++;
             try {
-              if (k === 0) sc = -this.search(depth - 1, -beta, -alpha, 1, c16);
+              if (k === 0 || exact) sc = -this.search(depth - 1, -beta, exact ? WIN + 1 : -alpha, 1, c16);
               else {
                 // Null-window test "is this move within 2 points of the best?" (T = 2). Only moves
                 // that pass get an exact score; the rest keep an upper bound below best - 2, so the
@@ -415,6 +417,7 @@ export class Engine {
         const top = order.filter(o => o.sc >= order[0].sc - 2 && Math.abs(order[0].sc) < WIN - 1000);
         const pick = top.length > 1 ? top[Math.floor(rnd() * top.length)] : order[0];
         result = { path: pathOf(pick.m), score: order[0].sc, depth, nodes: this.nodes };
+        if (exact) result.scores = order.map(o => ({ path: pathOf(o.m), score: o.sc }));
         if (Math.abs(order[0].sc) > WIN - 1000 && depth >= 4) break;
       } catch (e) {
         if (!(e instanceof Timeout)) throw e;

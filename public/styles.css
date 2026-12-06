@@ -2113,3 +2113,38 @@ details.pz-set .pz-desc { grid-column: 1 / -1; font-size: 12px; color: var(--tex
 details.pz-set .pz-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
 details.pz-set .pz-bar i { display: block; height: 100%; background: #2ef2b0; }
 details.pz-set[open] .pz-grid { margin-top: 8px; }
+
+/* ===================== v5.13 external test match (ทดสอบกับ AI ภายนอก) ===================== */
+.ai-bar.ext-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+.ai-bar.ext-bar #aiBarText { display: grid; gap: 4px; justify-items: start; }
+.ai-bar.ext-bar .ai-bar-actions { justify-content: flex-end; }
+.ext-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.ext-step { font-size: 14px; }
+.ext-move {
+  font-size: clamp(30px, 9vw, 44px); line-height: 1.05; letter-spacing: 1px; font-variant-numeric: tabular-nums;
+  color: #ffd15c; text-shadow: 0 0 12px rgba(255, 209, 92, .45); padding: 2px 0;
+}
+body.daylight .ext-move { color: #8a5d05; text-shadow: none; }
+.ext-howto { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
+.ext-res-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.ext-res-opt { position: relative; display: grid; place-items: center; padding: 12px 6px; border-radius: 12px; border: 1px solid var(--border, rgba(255,255,255,.18)); cursor: pointer; font-weight: 700; }
+.ext-res-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ext-res-opt:has(input:checked) { box-shadow: 0 0 0 2px currentColor inset; }
+.ext-res-opt:has(input:focus-visible) { outline: 2px solid #38e8ff; outline-offset: 2px; }
+.res-W { color: #34d399; } .res-D { color: #fbbf24; } .res-L { color: #fb7185; }
+body.daylight .res-W { color: #047857; } body.daylight .res-D { color: #92400e; } body.daylight .res-L { color: #be123c; }
+.ext-table-wrap { overflow-x: auto; margin-bottom: 4px; }
+.ext-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ext-table th, .ext-table td { padding: 6px 6px; text-align: center; border-bottom: 1px solid var(--border, rgba(255,255,255,.12)); }
+.ext-table th:first-child, .ext-table td:first-child { text-align: left; }
+.ext-games { display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; margin: 8px 0; }
+.ext-game { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 8px; border-radius: 10px; border: 1px solid var(--border, rgba(255,255,255,.12)); }
+.ext-game.is-new { border-color: #ffd15c; }
+.ext-badge { font-weight: 800; font-size: 13px; min-width: 42px; text-align: center; }
+.ext-game-meta { display: grid; gap: 1px; min-width: 0; }
+.ext-game-meta b { font-size: 14px; overflow-wrap: anywhere; }
+.ext-game-meta small { font-size: 12px; color: var(--text-2); }
+.ext-game-btns { display: flex; gap: 4px; }
+.ext-actions { flex-wrap: wrap; }
+.ext-progress { height: 10px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; }
+.ext-progress i { display: block; height: 100%; background: linear-gradient(90deg, #38e8ff, #ffd15c); transition: width .3s; }
