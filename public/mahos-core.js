@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS CORE ENGINE v5.10.0 (Isomorphic ES Module: Client & Server)
+// NAKORN TRANG MAHOS CORE ENGINE v5.11.0 (Isomorphic ES Module: Client & Server)
 // Thai Checkers Locked Rules Spec (Phase 0):
 //  - 8x8 board, 32 playable dark squares (index 0..31 -> display 1..32)
 //  - Side A (red, moves first): starts at 24..31, moves up (row -> 0)
@@ -11,7 +11,7 @@
 //    OR 3-fold canonical position + side-to-move repetition. Win takes precedence over draw.
 // ============================================================================
 
-export const APP_VERSION = '5.10.0'; // Single source of truth for the app version (v5.6)
+export const APP_VERSION = '5.11.0'; // Single source of truth for the app version (v5.6)
 export const P = { EMPTY: 0, RED: 1, RED_KING: 2, BLACK: 3, BLACK_KING: 4 };
 export const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
