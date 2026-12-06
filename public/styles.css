@@ -2103,3 +2103,13 @@ body.daylight .ai-level-opt:has(input:checked) { border-color: #a06e0a; box-shad
 body.daylight .puzzle-bar { background: rgba(14, 120, 160, 0.08); border-color: rgba(14, 120, 160, 0.5); }
 body.daylight .pz-goal { color: #8a5d05; }
 body.daylight .pz-done, body.daylight .pz-state.ok, body.daylight .pz-cell.done { color: #0b8a5f; border-color: #0b8a5f; }
+/* v5.11: more puzzle levels, folded */
+details.pz-set { border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 10px; background: var(--bg-surface); }
+details.pz-set > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+details.pz-set > summary::-webkit-details-marker { display: none; }
+details.pz-set > summary b::before { content: '▸ '; color: var(--text-2); }
+details.pz-set[open] > summary b::before { content: '▾ '; }
+details.pz-set .pz-desc { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); }
+details.pz-set .pz-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
+details.pz-set .pz-bar i { display: block; height: 100%; background: #2ef2b0; }
+details.pz-set[open] .pz-grid { margin-top: 8px; }

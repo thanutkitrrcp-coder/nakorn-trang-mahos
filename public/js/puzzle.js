@@ -37,7 +37,7 @@ export function makePuzzle({ id, title, goal, hint, board, turn, solution, level
     turn: side,
     solution: paths.map(p => p.slice()),
     boards,
-    level: [1, 2, 3].includes(level) ? level : (paths.length <= 1 ? 1 : (paths.length <= 3 ? 2 : 3)),
+    level: Number.isInteger(level) && level >= 1 && level <= 9 ? level : (paths.length <= 1 ? 1 : (paths.length <= 3 ? 2 : 3)),
     source: source || 'teacher'
   };
 }

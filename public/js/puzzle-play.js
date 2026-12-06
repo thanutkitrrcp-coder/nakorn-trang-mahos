@@ -9,13 +9,13 @@ import { app, hooks, $, $$, toast, escapeHtml, openModal, closeModal, ico } from
 import { renderBoard, playLiveMove } from './board.js';
 import { playSound } from './audio.js';
 import { renderQrToCanvas } from './qr.js';
-import { BUILTIN_PUZZLES } from './puzzles-builtin.js';
+import { BUILTIN_PUZZLES, PUZZLE_LEVELS } from './puzzles-builtin.js';
 import { fromBuiltin, checkStep, puzzleFromLines, encodePuzzles, decodePuzzles, makePuzzle } from './puzzle.js';
 
 const SAVED_KEY = 'ntmto_puzzles';      // teacher puzzles received on this device
 const SOLVED_KEY = 'ntmto_puzzles_done'; // ids solved on this device
 const REPLY_MS = 650;
-const LEVEL_NAMES = ['', 'ระดับ 1 กินให้มากที่สุด', 'ระดับ 2 คิด 2 ตา', 'ระดับ 3 คิด 3 ตา'];
+const levelName = (lv) => `ระดับ ${lv} ${PUZZLE_LEVELS[lv]?.name || ''}`.trim();
 
 let builtin = null;
 function builtinList() {
@@ -285,19 +285,26 @@ export function openPuzzleList() {
   const done = solvedSet();
   const all = builtinList();
   const saved = loadSaved();
+  let openedOne = false;
   const levelBlock = (lv) => {
     const list = all.filter(p => p.level === lv);
     if (!list.length) return '';
     const n = list.filter(p => done.has(p.id)).length;
-    return `<div class="pz-set">
-      <div class="pz-set-head"><b>${LEVEL_NAMES[lv]}</b><small>ทำแล้ว ${n}/${list.length}</small></div>
-      <div class="pz-grid">${list.map(p => `<button class="pz-cell${done.has(p.id) ? ' done' : ''}" data-pzb="${escapeHtml(p.id)}" title="${escapeHtml(p.goal)}">${(all.filter(x => x.level === lv).indexOf(p)) + 1}</button>`).join('')}</div>
-    </div>`;
+    // the first level that is not finished yet starts open
+    const open = !openedOne && n < list.length;
+    if (open) openedOne = true;
+    return `<details class="pz-set"${open ? ' open' : ''}>
+      <summary class="pz-set-head"><b>${escapeHtml(levelName(lv))}</b><small>ทำแล้ว ${n}/${list.length}</small>
+        <span class="pz-desc">${escapeHtml(PUZZLE_LEVELS[lv]?.desc || '')}</span>
+        <span class="pz-bar"><i style="width:${Math.round(100 * n / list.length)}%"></i></span></summary>
+      <div class="pz-grid">${list.map((p, i) => `<button class="pz-cell${done.has(p.id) ? ' done' : ''}" data-pzb="${escapeHtml(p.id)}" title="${escapeHtml(p.goal)}">${i + 1}</button>`).join('')}</div>
+    </details>`;
   };
+  const levels = [...new Set(all.map(p => p.level))].sort((a, b) => a - b);
   openModal(`
     <div class="modal-head"><h3>${ico('puzzle')} ฝึกโจทย์</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
-    <p class="ai-modal-note">แก้โจทย์ทีละข้อ เดินผิดจะย้อนให้ลองใหม่ ขอคำใบ้หรือดูเฉลยได้ ทำงานได้แบบไม่มีเน็ต</p>
-    ${levelBlock(1)}${levelBlock(2)}${levelBlock(3)}
+    <p class="ai-modal-note">โจทย์ ${all.length} ข้อ ${levels.length} ระดับ แก้ทีละข้อ เดินผิดจะย้อนให้ลองใหม่ ขอคำใบ้หรือดูเฉลยได้ ทำงานได้แบบไม่มีเน็ต</p>
+    ${levels.map(levelBlock).join('')}
     <div class="pz-set">
       <div class="pz-set-head"><b>โจทย์จากครู</b><small>${saved.length ? `${saved.length} ข้อในเครื่องนี้` : 'ยังไม่มี'}</small></div>
       ${saved.length ? `<div class="pz-grid">${saved.map((p, i) => `<button class="pz-cell${done.has(p.id) ? ' done' : ''}" data-pzs="${i}" title="${escapeHtml(p.title + ' — ' + p.goal)}">${i + 1}</button>`).join('')}</div>` :
@@ -312,7 +319,7 @@ export function openPuzzleList() {
     const p = all.find(x => x.id === b.dataset.pzb);
     const list = all.filter(x => x.level === p.level);
     closeModal();
-    startPuzzles(list, list.indexOf(p), LEVEL_NAMES[p.level]);
+    startPuzzles(list, list.indexOf(p), levelName(p.level));
   });
   $$('[data-pzs]').forEach(b => b.onclick = () => { closeModal(); startPuzzles(saved, Number(b.dataset.pzs), 'โจทย์จากครู'); });
   $('#pzImportBtn').onclick = openImportTxt;

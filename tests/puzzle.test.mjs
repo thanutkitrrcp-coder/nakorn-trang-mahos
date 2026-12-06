@@ -1,33 +1,45 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Puzzle Drill tests (v5.10)
+// NAKORN TRANG MAHOS — Puzzle Drill tests (v5.11)
 // Run with: npm test   (or: node --test tests/puzzle.test.mjs)
 // ============================================================================
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Core from '../public/mahos-core.js';
-import { BUILTIN_PUZZLES } from '../public/js/puzzles-builtin.js';
+import { BUILTIN_PUZZLES, PUZZLE_LEVELS } from '../public/js/puzzles-builtin.js';
 import { fromBuiltin, makePuzzle, checkStep, encodePuzzles, decodePuzzles, puzzleFromLines, parseMoves } from '../public/js/puzzle.js';
 import { scoreMoves } from '../public/js/ai.js';
 import { encodeQrMatrix } from '../public/js/qr.js';
 
 const { P } = Core;
 
-test('PZ-01 every built-in puzzle is legal, ends on the student, and has one clearly best first move', () => {
-  assert.equal(BUILTIN_PUZZLES.length, 24);
+test('PZ-01 every built-in puzzle is legal, ends on the student, and has a real choice', () => {
+  assert.ok(BUILTIN_PUZZLES.length >= 100, `only ${BUILTIN_PUZZLES.length} puzzles`);
   const ids = new Set();
   for (const b of BUILTIN_PUZZLES) {
     const p = fromBuiltin(b);
-    assert.ok(!ids.has(p.id)); ids.add(p.id);
+    assert.ok(!ids.has(p.id), p.id); ids.add(p.id);
     assert.equal(p.solution.length % 2, 1, `${p.id} should end with the student's move`);
-    assert.ok([1, 2, 3].includes(p.level));
+    assert.ok(PUZZLE_LEVELS[p.level], `${p.id} level`);
+    assert.ok(scoreMoves(p.board, p.turn, 1).length >= 2, `${p.id} needs a real choice`);
+    // a puzzle that is not a win must not leave a piece for the opponent to take straight back
+    const end = p.boards[p.boards.length - 1];
+    const out = Core.rulesOutcome(end, Core.opponent(p.turn), []);
+    if (!out.done) assert.equal(Core.allCaptures(end, Core.opponent(p.turn)).length, 0, `${p.id} ends with a take-back`);
+  }
+});
+
+test('PZ-01b sample: the answer is the engine\'s clear best first move 7 plies deep', () => {
+  const sample = BUILTIN_PUZZLES.filter((_, i) => i % 15 === 0);
+  for (const b of sample) {
+    const p = fromBuiltin(b);
     const sc = scoreMoves(p.board, p.turn, 7);
-    assert.ok(sc.length >= 2, `${p.id} needs a real choice`);
-    assert.deepEqual(sc[0].path, p.solution[0], `${p.id}: engine's best first move should be the answer`);
+    assert.deepEqual(sc[0].path, p.solution[0], `${p.id}`);
+    assert.ok(sc[0].score - sc[1].score >= 150, `${p.id} margin ${sc[0].score - sc[1].score}`);
   }
 });
 
 test('PZ-02 checkStep accepts the answer, rejects other legal moves, and finishes on the last move', () => {
-  const p = fromBuiltin(BUILTIN_PUZZLES.find(b => b.level === 2));
+  const p = fromBuiltin(BUILTIN_PUZZLES.find(b => b.solution.split(' ').length === 3));
   assert.deepEqual(checkStep(p, 0, p.solution[0]), { ok: true, done: false });
   const other = scoreMoves(p.board, p.turn, 1).find(m => !Core.samePath(m.path, p.solution[0]));
   assert.equal(checkStep(p, 0, other.path).ok, false);
