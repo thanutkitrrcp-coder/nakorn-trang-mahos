@@ -9,12 +9,15 @@
 // M9:  missing optional files (e.g. icon.svg) no longer break the offline install.
 const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const CACHE_NAME = 'mahos-pwa-' + VERSION;
+// v5.7 fix: '/index.html' is NOT fetched separately any more. Cloudflare answers /index.html with a
+// redirect to '/', and a redirected response stored as the page makes the browser refuse to open the
+// app (ERR_FAILED) on the next visit. '/' is fetched once and stored under the '/index.html' key.
 const CORE_ASSETS = [
   '/',
-  '/index.html',
   '/styles.css',
   '/manifest.json',
   '/mahos-core.js',
+  '/js/report.js',
   '/js/state.js',
   '/js/audio.js',
   '/js/qr.js',
@@ -37,7 +40,7 @@ self.addEventListener('install', (event) => {
     await Promise.all([...CORE_ASSETS, ...OPTIONAL_ASSETS].map(async (path) => {
       try {
         const res = await fetch(path, { cache: 'reload' });
-        if (res.ok) await cache.put(path === '/' ? '/index.html' : path, res);
+        if (res.ok && !res.redirected) await cache.put(path === '/' ? '/index.html' : path, res);
       } catch (_) {}
     }));
     await self.skipWaiting();
@@ -57,17 +60,23 @@ function cacheKeyFor(url) {
 }
 
 async function putIfOk(cache, key, res) {
-  if (res && res.status === 200 && res.type === 'basic') {
+  if (res && res.status === 200 && res.type === 'basic' && !res.redirected) {
     try { await cache.put(key, res.clone()); } catch (_) {}
   }
   return res;
 }
 
+// A redirected response can never be used to answer a page navigation; old caches (v5.6.x) may hold one.
+function usable(res) {
+  if (!res || !res.redirected) return res;
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 async function staleWhileRevalidate(event, url) {
   const cache = await caches.open(CACHE_NAME);
   const key = cacheKeyFor(url);
-  const cached = await cache.match(key);
-  const network = fetch(event.request).then(res => putIfOk(cache, key, res)).catch(() => null);
+  const cached = usable(await cache.match(key));
+  const network = fetch(event.request).then(res => putIfOk(cache, key, res)).then(usable).catch(() => null);
   if (cached) {
     event.waitUntil(network);
     return cached;
@@ -85,7 +94,7 @@ async function networkFirstWithTimeout(event, url) {
     const res = await Promise.race([network, timeout]);
     if (res) return res;
   } catch (_) {}
-  const cached = await cache.match(key) || await cache.match('/index.html');
+  const cached = usable(await cache.match(key) || await cache.match('/index.html'));
   if (cached) {
     event.waitUntil(network.catch(() => {}));
     return cached;

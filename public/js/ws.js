@@ -35,6 +35,12 @@ const SESSION_TTL_MS = 72 * 3600 * 1000;
 const PENDING_MOVE_MAX_AGE_MS = 90 * 1000;
 const RECONNECT_MAX_MS = 30000;
 const FATAL_CLOSE_CODES = new Set([4000, 4401, 4404]);
+// Phase 2.7 (item 29): report a connection that keeps failing (once per failure streak), not every blip
+const WS_REPORT_AFTER_ATTEMPTS = 3;
+
+function reportWs(msg, data) {
+  try { window.NTReport?.report('ws', msg, { data }); } catch (_) {}
+}
 
 export function loadSavedSession() {
   try {
@@ -198,6 +204,9 @@ function scheduleReconnect() {
   clearTimeout(app.room.reconnectTimer);
   // L2: exponential backoff with jitter (1 s, 2 s, 4 s ... max 30 s)
   const n = app.room.reconnectAttempts++;
+  if (n + 1 === WS_REPORT_AFTER_ATTEMPTS) {
+    reportWs('reconnect failing', { attempts: n + 1, lastClose: app.room.lastCloseCode || 0, online: navigator.onLine !== false });
+  }
   const delay = Math.min(RECONNECT_MAX_MS, 1000 * Math.pow(2, n)) + Math.floor(Math.random() * 500);
   app.room.reconnectTimer = setTimeout(() => connectRoomWS(), delay);
 }
@@ -247,6 +256,7 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
       return;
     }
     if (msg.type === 'auth_fail') {
+      reportWs('auth_fail', { reason: String(msg.reason || '').slice(0, 40) });
       handleFatal(onAuthFail, msg.reason === 'room_not_found' ? 'ห้องนี้หมดอายุหรือถูกปิดไปแล้ว' : 'ไม่สามารถกลับเข้าห้องเดิมได้ กรุณาเข้าร่วมใหม่');
       return;
     }
@@ -297,11 +307,13 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
     clearInterval(app.room.pingTimer);
     app.room.connected = false;
     app.room.ws = null;
+    app.room.lastCloseCode = ev.code;
     if (ev.code === 4000) {
       handleFatal(null, 'คุณถูกนำออกจากห้อง');
       return;
     }
     if (FATAL_CLOSE_CODES.has(ev.code)) {
+      reportWs('fatal close', { code: ev.code });
       handleFatal(onAuthFail, 'ไม่สามารถกลับเข้าห้องเดิมได้ กรุณาเข้าร่วมใหม่');
       return;
     }

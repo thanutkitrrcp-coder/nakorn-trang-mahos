@@ -51,6 +51,7 @@ export function haptic(kind) {
   try {
     if (kind === 'capture') navigator.vibrate(25);
     else if (kind === 'king') navigator.vibrate([30, 40, 30]);
+    else if (kind === 'turn') navigator.vibrate(18);
   } catch (_) {}
 }
 
@@ -74,6 +75,11 @@ export function playSound(kind = 'move') {
       case 'king':
         [1046.5, 1318.5, 1568, 2093].forEach((f, i) => bell(now + i * 0.07, f, 0.09, 0.55));
         haptic('king');
+        break;
+      case 'turn':
+        // v5.6.3: "your turn" — two quick rising glass notes, short and soft
+        glass(now, 1318.5, { gain: 0.1, decay: 0.16 });
+        glass(now + 0.09, 1975.5, { gain: 0.09, decay: 0.22 });
         break;
       case 'tick':
         glass(now, 1500, { gain: 0.06, decay: 0.06, partials: [[1, 1]] });

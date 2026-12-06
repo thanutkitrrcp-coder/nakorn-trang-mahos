@@ -351,3 +351,67 @@ test('Upgrade safety: a v5.5 tab (token in URL) keeps receiving full states with
   assert.ok(st.room.lines.main.moves[0].beforeBoard, 'full move data');
   assert.ok(st.room.annotationSets);
 });
+
+// ---------- Phase 2.7 (item 29): client error reports ----------
+function reportReq(body, headers = {}) {
+  return new Request('https://mahos.test/api/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': headers.ip || '9.9.9.' + Math.floor(Math.random() * 250), ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body)
+  });
+}
+
+async function captureConsole(fn) {
+  const logs = [];
+  const orig = { error: console.error, warn: console.warn };
+  console.error = (o) => logs.push({ level: 'error', o });
+  console.warn = (o) => logs.push({ level: 'warn', o });
+  try { return { res: await fn(), logs }; } finally { Object.assign(console, orig); }
+}
+
+test('Reports: a crash report is logged as an indexed object with no name, token or IP', async () => {
+  const { res, logs } = await captureConsole(() => Worker.default.fetch(reportReq({
+    kind: 'error', msg: 'TypeError: x is undefined', v: '5.7.0', role: 'player', room: 'ab-c12',
+    stack: 'at f (/js/board.js:10:5)\n'.repeat(200), dev: { ua: 'Android', nested: { a: 1 }, online: true },
+    name: 'สมชาย', token: 'SECRET'
+  }), {}));
+  assert.equal(res.status, 204);
+  assert.equal(logs.length, 1);
+  const { level, o } = logs[0];
+  assert.equal(level, 'error');
+  assert.equal(o.tag, 'client_report');
+  assert.equal(o.role, 'player');
+  assert.equal(o.room, 'ABC12');
+  assert.equal(o.serverVersion, Core.APP_VERSION);
+  assert.ok(o.stack.length <= 1501);
+  assert.equal(o.dev.nested, undefined, 'only flat values kept');
+  const text = JSON.stringify(o);
+  assert.ok(!text.includes('สมชาย') && !text.includes('SECRET') && !text.includes('9.9.9.'));
+});
+
+test('Reports: WS problems are warnings; bad input, other sites, big bodies and floods are refused', async () => {
+  let r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'ws', msg: 'reconnect failing', role: 'hacker' }), {}));
+  assert.equal(r.res.status, 204);
+  assert.equal(r.logs[0].level, 'warn');
+  assert.equal(r.logs[0].o.role, 'other');
+
+  r = await captureConsole(() => Worker.default.fetch(reportReq('not json'), {}));
+  assert.equal(r.res.status, 400);
+  r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'error' }), {}));
+  assert.equal(r.res.status, 400, 'empty message');
+  r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'error', msg: 'x' }, { Origin: 'https://evil.test' }), {}));
+  assert.equal(r.res.status, 403);
+  r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'error', msg: 'x'.repeat(10000) }), {}));
+  assert.equal(r.res.status, 413);
+  const get = await Worker.default.fetch(new Request('https://mahos.test/api/report'), {});
+  assert.equal(get.status, 405);
+
+  let ok = 0;
+  await captureConsole(async () => {
+    for (let i = 0; i < 30; i++) {
+      const res = await Worker.default.fetch(reportReq({ kind: 'error', msg: 'e' + i }, { ip: '7.7.7.7' }), {});
+      if (res.status === 204) ok++;
+    }
+  });
+  assert.equal(ok, 20, '20 reports per minute per IP');
+});
