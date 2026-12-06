@@ -1,0 +1,18 @@
+# Runs the rule-engine and worker tests on every pull request and on main (worklist item 1).
+# Plain Node, no install step: the tests stub cloudflare:workers themselves.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/core.test.mjs tests/worker.test.mjs

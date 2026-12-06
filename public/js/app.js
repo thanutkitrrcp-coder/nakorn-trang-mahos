@@ -290,7 +290,9 @@ function renderDrawCounter(vs) {
   if (!el) return;
   const chrono = Core.chronologyMoves(app.lines, vs.lineId, vs.pointer);
   const audit = Core.rulesAuditTimeline(chrono);
-  const show = !app.setupMode && app.status === 'playing' && (audit.count16 > 0 || audit.repeat >= 2);
+  // v5.8.1 (item 30): also stays up after a draw by these rules, so players can see why the game ended
+  const drawEnd = app.status === 'finished' && (audit.count16 >= 32 || audit.repeat >= 3);
+  const show = !app.setupMode && (app.status === 'playing' || drawEnd) && (audit.count16 > 0 || audit.repeat >= 2);
   el.classList.toggle('hidden', !show);
   if (!show) return;
   const c = Math.min(32, audit.count16);

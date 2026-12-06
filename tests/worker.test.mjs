@@ -413,9 +413,10 @@ function reportReq(body, headers = {}) {
 
 async function captureConsole(fn) {
   const logs = [];
-  const orig = { error: console.error, warn: console.warn };
+  const orig = { error: console.error, warn: console.warn, log: console.log };
   console.error = (o) => logs.push({ level: 'error', o });
   console.warn = (o) => logs.push({ level: 'warn', o });
+  console.log = (o) => logs.push({ level: 'info', o });
   try { return { res: await fn(), logs }; } finally { Object.assign(console, orig); }
 }
 
@@ -497,4 +498,25 @@ test('Room colours: unknown colours fall back to the default set; old rooms read
   assert.equal(host.room.palette, 'neo');
   delete room.room.palette;
   assert.equal(room.publicRoom(room.room).palette, 'neo');
+});
+
+test('Reports (v5.8.1): a typed "แจ้งปัญหา" note is logged at info level with a known topic only', async () => {
+  let r = await captureConsole(() => Worker.default.fetch(reportReq({
+    kind: 'feedback', topic: 'stuck', msg: 'กดเดินเบี้ยแล้วไม่ขยับ ตาที่ 12', role: 'player', room: 'QWE234',
+    data: { status: 'playing', ply: 12, online: true }
+  }), {}));
+  assert.equal(r.res.status, 204);
+  assert.equal(r.logs.length, 1);
+  assert.equal(r.logs[0].level, 'info');
+  const o = r.logs[0].o;
+  assert.equal(o.tag, 'client_report');
+  assert.equal(o.kind, 'feedback');
+  assert.equal(o.topic, 'stuck');
+  assert.equal(o.msg, 'กดเดินเบี้ยแล้วไม่ขยับ ตาที่ 12');
+  assert.equal(o.data.ply, 12);
+
+  r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'feedback', topic: '<script>', msg: 'x' }), {}));
+  assert.equal(r.logs[0].o.topic, 'other');
+  r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'error', topic: 'stuck', msg: 'x' }), {}));
+  assert.equal(r.logs[0].o.topic, undefined, 'topic only on feedback');
 });
