@@ -75,6 +75,9 @@ export const app = {
   annotationSets: {},
   annoUndo: {},
 
+  // v5.9: playing against the computer on this device (side = the computer's side)
+  ai: { active: false, side: 'black', level: 2, thinkingKey: null, token: 0, hints: 0 },
+
   // 2-State UI: Live vs Coach/Explore
   coachMode: { active: false, lineId: 'main', pointer: -1 },
   coachTool: 'move',

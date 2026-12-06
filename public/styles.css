@@ -2032,3 +2032,41 @@ body.neo-arena.daylight {
 body.daylight .side-ico { color: #0f7c95; }
 body.daylight .draw-counter { background: #fff; }
 body.daylight .draw-counter.warn { background: #ffd15c; color: #1a1406; }
+
+/* ================= v5.9: PLAY AGAINST THE COMPUTER ================= */
+.ai-bar {
+  background: rgba(255, 209, 92, 0.10);
+  border: 1px solid rgba(255, 209, 92, 0.55);
+  color: var(--text-1);
+}
+.ai-bar #aiBarText { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai-bar .ico { width: 16px; height: 16px; }
+.ai-bar-actions { display: flex; gap: 6px; }
+.ai-hint-count { color: var(--text-2); font-weight: 500; }
+.ai-thinking i { font-style: normal; animation: aiDot 1.2s infinite; opacity: .2; }
+.ai-thinking i:nth-child(2) { animation-delay: .2s; }
+.ai-thinking i:nth-child(3) { animation-delay: .4s; }
+@keyframes aiDot { 0%, 100% { opacity: .2; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ai-thinking i { animation: none; opacity: 1; } }
+.ai-modal-note { margin: 0 0 10px; font-size: 12.5px; color: var(--text-2); }
+.ai-level-list { display: grid; gap: 6px; margin-bottom: 12px; }
+.ai-level-opt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--bg-surface);
+}
+.ai-level-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ai-level-opt:has(input:checked) { border-color: #ffd15c; box-shadow: 0 0 0 1px #ffd15c inset; background: rgba(255, 209, 92, 0.12); }
+.ai-level-opt:has(input:focus-visible) { outline: 2px solid #38e8ff; outline-offset: 2px; }
+.ai-level-num {
+  flex: 0 0 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 900;
+  border: 1.5px solid #ffd15c; color: #ffd15c;
+}
+.ai-level-meta { display: grid; gap: 1px; }
+.ai-level-meta b { font-size: 14px; }
+.ai-level-meta small { font-size: 12px; color: var(--text-2); }
+.ai-side-field { display: grid; gap: 4px; font-size: 13px; }
+body.daylight .ai-bar { background: rgba(196, 140, 20, 0.10); border-color: rgba(160, 110, 10, 0.55); }
+body.daylight .ai-level-num { border-color: #a06e0a; color: #8a5d05; }
+body.daylight .ai-level-opt:has(input:checked) { border-color: #a06e0a; box-shadow: 0 0 0 1px #a06e0a inset; background: rgba(196, 140, 20, 0.12); }

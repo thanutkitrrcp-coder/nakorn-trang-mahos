@@ -63,6 +63,8 @@
       <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol>
       <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3.5 8 4.5 4 4-6 4 6 4.5-4-1.5 10h-14z"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="2.5"/><path d="M12 8V4.5M10.5 4.5h3"/><circle cx="9.3" cy="13" r="1.2"/><circle cx="14.7" cy="13" r="1.2"/><path d="M9.5 16.5h5M2.5 12.5v3M21.5 12.5v3"/></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
       <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v3"/><path d="M12 13.5v.01"/></symbol>
     </defs>
   </svg>
@@ -144,6 +146,7 @@
       </div>
 
       <div class="hub-extra">
+        <button id="hubVsAiBtn" class="btn neo-btn-neon-gold">🤖 เล่นกับคอมพิวเตอร์</button>
         <button id="hubStartPracticeBtn" class="btn neo-btn-neon-green">▶ ฝึกเล่นบนเครื่องนี้</button>
         <button id="hubRulesBtn" class="btn neo-chip-btn">📖 กติกาและวิธีเล่น</button>
       </div>
@@ -233,6 +236,15 @@
           <div style="display:flex;gap:6px;">
             <button id="bannerResetBtn" class="btn btn-sm"><svg class="ico"><use href="#i-restart"/></svg> เริ่มเกมใหม่</button>
             <button id="bannerTxtBtn" class="btn btn-coach btn-sm"><svg class="ico"><use href="#i-file"/></svg> บันทึกเกม</button>
+          </div>
+        </div>
+
+        <!-- v5.9: playing against the computer (thinks on this device) -->
+        <div id="aiBar" class="stage-banner ai-bar hidden" role="status" aria-live="polite">
+          <span id="aiBarText"></span>
+          <div class="ai-bar-actions">
+            <button id="aiHintBtn" class="btn btn-sm btn-coach"><svg class="ico"><use href="#i-bulb"/></svg> คำใบ้</button>
+            <button id="aiLevelBtn" class="btn btn-sm"><svg class="ico"><use href="#i-robot"/></svg> ระดับ</button>
           </div>
         </div>
 
