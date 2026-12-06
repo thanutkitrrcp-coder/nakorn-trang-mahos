@@ -258,3 +258,24 @@ export function chooseMove(board, side, opts = {}) {
 export function moveNotation(path, captured) {
   return path.map(i => i + 1).join(captured ? 'x' : '-');
 }
+
+// Exact score of every legal move at a fixed depth (used to check that a puzzle has one clear
+// answer, and by the puzzle generator in tools/). Slower than chooseMove; not for live play.
+export function scoreMoves(board, side, depth, opts = {}) {
+  const moves = generateMoves(board, side);
+  const opp = Core.opponent(side);
+  const count16 = Number(opts.count16) || 0;
+  const baseSeen = new Set(Array.isArray(opts.seen) ? opts.seen : []);
+  const s = new Searcher(0);
+  return moves.map((m) => {
+    const irr = isIrreversible(m);
+    const c16 = irr ? 0 : count16 + 1;
+    const key = m.board.join('') + opp;
+    let score = 0;
+    if (irr || !(c16 >= 32 || baseSeen.has(key))) {
+      const seen = irr ? new Set([key]) : new Set([...baseSeen, key]);
+      score = -s.search(m.board, opp, depth - 1, -WIN - 1, WIN + 1, 1, c16, seen);
+    }
+    return { path: m.path, captured: m.captured.length, promoted: m.promoted, board: m.board, score };
+  }).sort((a, b) => b.score - a.score);
+}

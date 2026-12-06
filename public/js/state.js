@@ -38,6 +38,7 @@ export const hooks = {
   triggerPwaInstall: () => {},
   wsSend: () => {},
   sendMove: () => {},
+  afterLocalMove: () => {},
   gameControls: () => ({})
 };
 

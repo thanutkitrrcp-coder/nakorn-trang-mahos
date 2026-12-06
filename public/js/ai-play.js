@@ -5,7 +5,7 @@
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import { app, hooks, $, toast, escapeHtml, openModal, closeModal, ico } from './state.js';
-import { renderBoard, animateMovePath } from './board.js';
+import { renderBoard, playLiveMove } from './board.js';
 import { AI_LEVELS, levelInfo, drawContext, chooseMove } from './ai.js';
 
 const PREF_KEY = 'ntmto_ai';
@@ -117,20 +117,8 @@ export function aiTick() {
 }
 
 function playAiMove(path) {
-  const before = app.board.slice();
-  const res = Core.applyMoveToLines(app.lines, app.activeLineId, app.pointer, path);
-  if (!res.ok) { toast(res.message, 'err'); hooks.renderAll(); return; }
-  app.activeLineId = res.lineId;
-  app.pointer = res.pointer;
-  app.board = res.board;
-  app.turn = res.turn;
-  app.lastMove = res.lastMove;
-  app.selected = null; app.legalTargets = [];
   app.ai.hintPath = null;
-  const out = Core.rulesOutcome(app.board, app.turn, Core.chronologyMoves(app.lines, app.activeLineId, app.pointer));
-  if (out.done) { app.status = 'finished'; app.result = out.result; }
-  hooks.renderAll({ skipBoard: true });
-  animateMovePath(before, path);
+  playLiveMove(path);
 }
 
 // ---------------------------------------------------------------- hint for the student
@@ -210,6 +198,7 @@ export function startAiGame({ level, side }) {
   app.playerB = humanSide === 'red' ? cpu : me;
   app.title = `ฝึกเล่นกับคอมพิวเตอร์ ระดับ ${lv.id} ${lv.name}`;
   app.goal = 'ซ้อมกับคอมพิวเตอร์';
+  if (app.puzzle) app.puzzle.active = false;
   app.ai = { active: true, side: Core.opponent(humanSide), level: lv.id, thinkingKey: null, token: (app.ai?.token || 0) + 1, hints: 0 };
   // The student's own pieces at the bottom of the screen
   app.flipped = humanSide === 'black';
