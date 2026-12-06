@@ -129,7 +129,7 @@ export async function showHint() {
   const key = gameKey();
   $('#aiHintBtn').disabled = true;
   try {
-    const res = await think(app.board.slice(), app.turn, { level: 5, timeMs: 900, ...liveContext() });
+    const res = await think(app.board.slice(), app.turn, { level: 6, timeMs: 1500, ...liveContext() });
     if (!res || gameKey() !== key || app.pendingCapture) return;
     app.ai.hints++;
     const first = res.path[0], second = res.path[1];
@@ -218,7 +218,7 @@ export function openAiSetupModal() {
   const humanNow = inGame ? Core.opponent(app.ai.side) : prefs.side;
   openModal(`
     <div class="modal-head"><h3>${ico('robot')} เล่นกับคอมพิวเตอร์</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
-    <p class="ai-modal-note">คอมพิวเตอร์คิดบนเครื่องนี้เอง ไม่ต้องใช้อินเทอร์เน็ต และไม่เก็บข้อมูลผู้เล่น</p>
+    <p class="ai-modal-note">คอมพิวเตอร์คิดบนเครื่องนี้เอง ไม่ต้องใช้อินเทอร์เน็ต และไม่เก็บข้อมูลผู้เล่น (ระดับ 6 คิดตาละ 3-4 วินาที)</p>
     <div class="ai-level-list" role="radiogroup" aria-label="ระดับความยาก">
       ${AI_LEVELS.filter(Boolean).map(l => `
         <label class="ai-level-opt">

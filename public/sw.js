@@ -29,6 +29,7 @@ const CORE_ASSETS = [
   '/js/ai.js',
   '/js/ai-play.js',
   '/js/ai-worker.js',
+  '/js/ai-strong.js',
   '/js/puzzle.js',
   '/js/puzzle-play.js',
   '/js/puzzles-builtin.js',
