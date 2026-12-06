@@ -10,6 +10,7 @@ import {
 } from './state.js';
 import { renderQrToCanvas } from './qr.js';
 import { openMakePuzzleModal, openPuzzleList } from './puzzle-play.js';
+import { openExtScoreboard } from './ext-match.js';
 import { renderBoard } from './board.js';
 import { playSound } from './audio.js';
 import { wsSend, createOnlineRoom, joinOnlineRoom } from './ws.js';
@@ -342,6 +343,7 @@ export function openMoreModal() {
       ${priv ? row('mSetup', 'setup', 'ตั้งกระดาน / ทำโจทย์ฝึก') : ''}
       ${!online && !app.puzzle?.active ? row('mMakePuzzle', 'puzzle', 'บันทึกกระดานนี้เป็นโจทย์ / แชร์ QR') : ''}
       ${!online ? row('mPuzzles', 'puzzle', 'ฝึกโจทย์ (Puzzle Drill)') : ''}
+      ${!online ? row('mExt', 'robot', 'ทดสอบกับ AI ภายนอก / ตารางคะแนน') : ''}
       ${row('mTxt', 'file', 'ไฟล์เกม: บันทึก / ส่งออก / นำเข้า (TXT)')}
       ${app.pwaPrompt ? row('mPwaInstall', 'down', 'ติดตั้งแอปลงหน้าจอโฮม') : ''}
       <div class="menu-section">การแสดงผล</div>
@@ -382,6 +384,7 @@ export function openMoreModal() {
   $('#mTxt').onclick = () => { closeModal(); openTxtModal('export'); };
   if ($('#mMakePuzzle')) $('#mMakePuzzle').onclick = () => openMakePuzzleModal();
   if ($('#mPuzzles')) $('#mPuzzles').onclick = () => openPuzzleList();
+  if ($('#mExt')) $('#mExt').onclick = () => openExtScoreboard();
   if ($('#mHints')) $('#mHints').onclick = () => {
     setMoveHints(!app.moveHints); closeModal(); renderBoard(); hooks.renderAll?.({ skipBoard: true });
     toast(app.moveHints ? 'เปิดจุดช่วยเดินแล้ว' : 'ปิดจุดช่วยเดินแล้ว');

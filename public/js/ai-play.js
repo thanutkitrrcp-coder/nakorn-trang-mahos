@@ -59,7 +59,7 @@ function getWorker() {
   return worker;
 }
 
-function think(board, side, opts) {
+export function think(board, side, opts) {
   return new Promise((resolve, reject) => {
     const onPage = () => setTimeout(() => {
       try { resolve(chooseMove(board, side, opts)); } catch (err) { reject(err); }
@@ -123,7 +123,7 @@ function playAiMove(path) {
 
 // ---------------------------------------------------------------- hint for the student
 export async function showHint() {
-  if (!aiActive() || app.status !== 'playing' || app.coachMode.active || app.setupMode) return;
+  if (!aiActive() || app.ai.ext || app.status !== 'playing' || app.coachMode.active || app.setupMode) return;
   if (app.turn === app.ai.side) return toast('รอคอมพิวเตอร์เดินก่อน');
   if (app.pendingCapture) return toast('กินต่อให้ครบก่อน แล้วค่อยขอคำใบ้');
   const key = gameKey();
@@ -161,8 +161,13 @@ export function renderAiBar() {
   const on = aiActive() && app.screen === 'game';
   bar.classList.toggle('hidden', !on);
   document.body.classList.toggle('vs-ai', on);
+  const ext = on ? app.ai.ext : null;
+  bar.classList.toggle('ext-bar', !!ext);
+  $('#extResultBtn')?.classList.toggle('hidden', !ext);
+  $('#aiLevelBtn').classList.toggle('hidden', !!ext);
   if (!on) return;
   const lv = levelInfo(app.ai.level);
+  if (ext) return renderExtBar(lv, ext);
   let state;
   if (app.setupMode) state = 'ตั้งกระดานอยู่';
   else if (app.coachMode.active) state = 'โหมดสอน (คอมพิวเตอร์หยุดรอ)';
@@ -174,8 +179,40 @@ export function renderAiBar() {
   $('#aiHintBtn').classList.toggle('hidden', app.status !== 'playing' || app.coachMode.active || app.setupMode);
 }
 
+// v5.13 external test match: our computer's move is shown large so the teacher can copy it onto
+// the other program; the teacher then taps the other program's reply on this board.
+function lastLiveMove() {
+  const line = app.lines[app.activeLineId];
+  return line && app.pointer >= 0 ? line.moves[app.pointer] : null;
+}
+function renderExtBar(lv, ext) {
+  $('#aiHintBtn').classList.add('hidden');
+  const opp = escapeHtml(ext.opponent);
+  const last = lastLiveMove();
+  let state;
+  if (app.setupMode || app.coachMode.active) state = '<span class="ext-step">หยุดรอ (ออกจากโหมดสอน/ตั้งกระดานก่อน)</span>';
+  else if (app.status !== 'playing') state = `<span class="ext-step">จบเกม: ${escapeHtml(app.result || '-')}</span>`;
+  else if (app.turn === app.ai.side) state = '<span class="ext-step ai-thinking">ระดับ ' + lv.id + ' กำลังคิด<i>.</i><i>.</i><i>.</i></span>';
+  else if (last && last.side === app.ai.side) {
+    state = `<span class="ext-step">① ไปเดินที่ ${opp}:</span><b class="ext-move">${escapeHtml(last.notation || last.path.map(i => i + 1).join('-'))}</b>` +
+      `<span class="ext-step">② แล้วแตะตาที่ ${opp} ตอบ บนกระดานนี้ (พิมพ์ผิด กด ย้อน)</span>`;
+  } else state = `<span class="ext-step">แตะตาเดินที่ ${opp} เดิน บนกระดานนี้</span>`;
+  const side = app.ai.side === 'red' ? 'A' : 'B';
+  $('#aiBarText').innerHTML = `<span class="ext-title">${ico('robot')} ระดับ ${lv.id} (ฝ่าย ${side}) พบ ${opp}</span>${state}`;
+  const btn = $('#extResultBtn');
+  if (btn) {
+    btn.innerHTML = ext.savedId ? '✓ บันทึกผลแล้ว' : `${ico('flag')} บันทึกผล`;
+    btn.classList.toggle('btn-live', app.status !== 'playing' && !ext.savedId);
+  }
+  // Ask for the result once when the game ends on this board.
+  if (app.status !== 'playing' && !ext.savedId && !ext.prompted) {
+    ext.prompted = true;
+    setTimeout(() => { if (app.ai.ext === ext) hooks.extResult?.(); }, 700);
+  }
+}
+
 // ---------------------------------------------------------------- start / settings
-export function startAiGame({ level, side }) {
+export function startAiGame({ level, side, ext = null }) {
   const humanSide = side === 'random' ? (Math.random() < 0.5 ? 'red' : 'black') : side;
   const lv = levelInfo(level);
   app.room.online = false;
@@ -194,20 +231,23 @@ export function startAiGame({ level, side }) {
   app.selected = null; app.legalTargets = []; app.pendingCapture = null;
   const me = ($('#hubNameInput')?.value || '').trim() || 'ฉัน';
   const cpu = `คอมพิวเตอร์ ระดับ ${lv.id}`;
-  app.playerA = humanSide === 'red' ? me : cpu;
-  app.playerB = humanSide === 'red' ? cpu : me;
-  app.title = `ฝึกเล่นกับคอมพิวเตอร์ ระดับ ${lv.id} ${lv.name}`;
-  app.goal = 'ซ้อมกับคอมพิวเตอร์';
+  const other = ext ? String(ext.opponent || 'AI ภายนอก').slice(0, 40) : me;
+  app.playerA = humanSide === 'red' ? other : cpu;
+  app.playerB = humanSide === 'red' ? cpu : other;
+  app.title = ext ? `ทดสอบ: ระดับ ${lv.id} พบ ${other}` : `ฝึกเล่นกับคอมพิวเตอร์ ระดับ ${lv.id} ${lv.name}`;
+  app.goal = ext ? 'ทดสอบกับ AI ภายนอก' : 'ซ้อมกับคอมพิวเตอร์';
   if (app.puzzle) app.puzzle.active = false;
-  app.ai = { active: true, side: Core.opponent(humanSide), level: lv.id, thinkingKey: null, token: (app.ai?.token || 0) + 1, hints: 0 };
-  // The student's own pieces at the bottom of the screen
-  app.flipped = humanSide === 'black';
+  app.ai = { active: true, side: Core.opponent(humanSide), level: lv.id, thinkingKey: null, token: (app.ai?.token || 0) + 1, hints: 0,
+    ext: ext ? { opponent: other, savedId: null, prompted: false } : null };
+  // The student's own pieces at the bottom of the screen (external match: our computer's pieces,
+  // the side the teacher plays on the other program)
+  app.flipped = ext ? app.ai.side === 'black' : humanSide === 'black';
   app.manualFlip = false;
   hooks.enterWorkspace();
 }
 
 export function stopAi() {
-  if (app.ai) { app.ai.active = false; app.ai.thinkingKey = null; app.ai.token = (app.ai.token || 0) + 1; }
+  if (app.ai) { app.ai.active = false; app.ai.ext = null; app.ai.thinkingKey = null; app.ai.token = (app.ai.token || 0) + 1; }
   document.body.classList.remove('vs-ai');
 }
 

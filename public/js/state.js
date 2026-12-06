@@ -39,6 +39,7 @@ export const hooks = {
   wsSend: () => {},
   sendMove: () => {},
   afterLocalMove: () => {},
+  extResult: () => {},
   gameControls: () => ({})
 };
 
