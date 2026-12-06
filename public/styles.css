@@ -1498,34 +1498,54 @@ body.neo-arena:not(.daylight) .avatar.b {
   box-shadow: 0 0 10px rgba(56, 232, 255, 0.35);
 }
 
+/* --- v5.6.1 Glass Arena board: dark tech squares + neon cyan frame --- */
+body.neo-arena:not(.daylight) .board-frame {
+  background: linear-gradient(160deg, #0c1a2e, #050b16);
+  border: 2px solid #38e8ff;
+  box-shadow:
+    0 0 0 1px rgba(56, 232, 255, 0.25),
+    0 0 22px rgba(56, 232, 255, 0.45),
+    0 20px 50px rgba(0, 0, 0, 0.6),
+    inset 0 0 14px rgba(56, 232, 255, 0.22);
+}
+body.neo-arena:not(.daylight).coach-mode .board-frame {
+  border-color: #ffd15c;
+  box-shadow: 0 0 0 3px #ffd15c, 0 0 34px rgba(255, 209, 92, 0.42), 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+body.neo-arena:not(.daylight) .board-inner {
+  background: #050b16;
+  box-shadow: 0 0 0 1px rgba(56, 232, 255, 0.35);
+}
+
+/* Non-playable squares: slate with a fine dot mesh */
 body.neo-arena:not(.daylight) .sq.light {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(56, 232, 255, 0.08), transparent 72%),
-    linear-gradient(145deg, #1b2c47, #121f34);
-  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.09);
-}
-
-body.neo-arena:not(.daylight) .sq.dark {
-  background:
-    radial-gradient(circle at 50% 45%, rgba(56, 232, 255, 0.07), rgba(4, 10, 22, 0.78) 78%),
-    linear-gradient(160deg, #091324 0%, #050b16 100%);
+  background-color: #0f1d30;
   background-image:
-    linear-gradient(to right, rgba(56, 232, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 232, 255, 0.06) 1px, transparent 1px),
-    radial-gradient(circle at 50% 45%, rgba(56, 232, 255, 0.07), rgba(4, 10, 22, 0.78) 78%);
-  background-size: 16px 16px, 16px 16px, 100% 100%;
-  box-shadow: inset 0 0 0 1px rgba(56, 232, 255, 0.14);
+    radial-gradient(rgba(125, 211, 252, 0.16) 0.9px, transparent 1.3px),
+    linear-gradient(145deg, rgba(56, 232, 255, 0.05), rgba(0, 0, 0, 0.25));
+  background-size: 6px 6px, 100% 100%;
+  box-shadow: inset 0 0 0 1px rgba(56, 232, 255, 0.10);
 }
 
-body.neo-arena:not(.daylight).match-focus .sq.dark {
-  background-image: none;
-  background-color: #060d1b;
+/* Playable squares: deep black-blue with a soft inner glow and thin neon edge */
+body.neo-arena:not(.daylight) .sq.dark {
+  background-color: #060d19;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(56, 232, 255, 0.10), transparent 70%),
+    linear-gradient(to right, rgba(56, 232, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 232, 255, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 12px 12px, 12px 12px;
+  box-shadow: inset 0 0 0 1px rgba(56, 232, 255, 0.18), inset 0 0 12px rgba(0, 0, 0, 0.6);
 }
+
+/* Match Focus: flat squares (cheap on low-end phones) */
+body.neo-arena:not(.daylight).match-focus .sq.light { background-image: none; background-color: #0f1d30; }
+body.neo-arena:not(.daylight).match-focus .sq.dark { background-image: none; background-color: #060d19; box-shadow: inset 0 0 0 1px rgba(56, 232, 255, 0.16); }
 
 body.neo-arena:not(.daylight) .sq.last-from::after,
 body.neo-arena:not(.daylight) .sq.last-to::after {
-  background: rgba(56, 232, 255, 0.18);
-  box-shadow: inset 0 0 0 1.5px rgba(56, 232, 255, 0.55);
+  background: rgba(56, 232, 255, 0.16);
+  box-shadow: inset 0 0 0 1.5px rgba(56, 232, 255, 0.6);
 }
 
 body.neo-arena:not(.daylight) .sq.selected::after {
@@ -1533,9 +1553,10 @@ body.neo-arena:not(.daylight) .sq.selected::after {
   background: rgba(255, 209, 92, 0.16);
 }
 
+/* Square numbers 1-32: soft gold, like the reference */
 body.neo-arena:not(.daylight) .sq-num {
-  color: rgba(148, 238, 255, 0.78);
-  text-shadow: 0 0 8px rgba(56, 232, 255, 0.28);
+  color: rgba(255, 214, 120, 0.88);
+  text-shadow: 0 0 6px rgba(255, 190, 70, 0.35), 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 body.neo-arena:not(.daylight) .hint-dot {
@@ -1548,82 +1569,174 @@ body.neo-arena:not(.daylight) .hint-ring {
   box-shadow: 0 0 14px rgba(255, 209, 92, 0.75), inset 0 0 8px rgba(255, 209, 92, 0.35);
 }
 
-/* Neo-Arena Energy-Core Pieces (Dynamic CSS vars so Palette Switcher works!) */
+/* --- v5.6.1 Clear-glass pieces ---
+   Colours come only from --piece-a-* / --piece-b-*, so the Palette Switcher still works.
+   Solid fallback first; the see-through color-mix() version is inside @supports so
+   older phones keep the solid look instead of losing the piece colours. */
 body.neo-arena:not(.daylight) .piece {
+  --g-light: var(--piece-a-light);
+  --g-base: var(--piece-a-base);
+  --g-dark: var(--piece-a-dark);
+  /* fallback (no color-mix) */
+  background:
+    radial-gradient(ellipse 62% 40% at 50% 20%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 60%, transparent 72%),
+    radial-gradient(circle at 50% 58%, var(--g-base) 0%, var(--g-dark) 70%, var(--g-light) 100%);
+  border: 2px solid var(--g-light);
   box-shadow:
-    0 6px 14px rgba(0, 0, 0, 0.58),
-    inset 0 1.5px 3px rgba(255, 255, 255, 0.42),
-    inset 0 -3px 6px rgba(0, 0, 0, 0.45);
+    0 3px 0 var(--g-dark),
+    0 8px 14px rgba(0, 0, 0, 0.6),
+    inset 0 2px 4px rgba(255, 255, 255, 0.5),
+    inset 0 -5px 9px rgba(0, 0, 0, 0.35);
+}
+body.neo-arena:not(.daylight) .piece.black {
+  --g-light: var(--piece-b-light);
+  --g-base: var(--piece-b-base);
+  --g-dark: var(--piece-b-dark);
+}
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  body.neo-arena:not(.daylight) .piece.red,
+  body.neo-arena:not(.daylight) .piece.black {
+    background:
+      radial-gradient(ellipse 62% 40% at 50% 20%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 60%, transparent 72%),
+      radial-gradient(circle at 50% 58%,
+        color-mix(in srgb, var(--g-base) 58%, transparent) 0%,
+        color-mix(in srgb, var(--g-base) 72%, transparent) 46%,
+        color-mix(in srgb, var(--g-dark) 55%, transparent) 70%,
+        color-mix(in srgb, var(--g-light) 75%, transparent) 89%,
+        color-mix(in srgb, var(--g-base) 90%, transparent) 100%);
+    border: 2px solid color-mix(in srgb, var(--g-light) 88%, white);
+    box-shadow:
+      0 0 14px color-mix(in srgb, var(--g-base) 70%, transparent),
+      0 3px 0 color-mix(in srgb, var(--g-dark) 92%, transparent),
+      0 8px 14px rgba(0, 0, 0, 0.6),
+      inset 0 0 0 2px color-mix(in srgb, var(--g-light) 35%, transparent),
+      inset 0 2px 4px rgba(255, 255, 255, 0.55),
+      inset 0 -5px 9px rgba(0, 0, 0, 0.3);
+  }
 }
 
+/* Inner lens ring (the "coin" face edge) */
 body.neo-arena:not(.daylight) .piece::before {
-  inset: 18%;
-  border: 1.5px dashed rgba(255, 255, 255, 0.32);
+  inset: 15%;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: inset 0 -2px 5px rgba(255, 255, 255, 0.18), 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
+/* Glossy glint at the top of the glass */
 body.neo-arena:not(.daylight) .piece::after {
   content: "";
   position: absolute;
-  width: 34%;
-  aspect-ratio: 1;
+  top: 9%;
+  left: 24%;
+  width: 52%;
+  height: 24%;
+  aspect-ratio: auto;
   border-radius: 50%;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+  opacity: 0.75;
   pointer-events: none;
-}
-
-body.neo-arena:not(.daylight) .piece.red {
-  background: radial-gradient(circle at 32% 28%, var(--piece-a-light) 0%, var(--piece-a-base) 50%, var(--piece-a-dark) 100%);
-  border: 2px solid var(--piece-a-light);
-  box-shadow:
-    0 0 14px rgba(244, 63, 94, 0.38),
-    0 7px 14px rgba(0, 0, 0, 0.55),
-    inset 0 2px 4px rgba(255, 255, 255, 0.38);
-}
-
-body.neo-arena:not(.daylight) .piece.red::after {
-  background: radial-gradient(circle, #ffffff 0%, var(--piece-a-light) 65%, transparent 100%);
-  opacity: 0.82;
-}
-
-body.neo-arena:not(.daylight) .piece.black {
-  background: radial-gradient(circle at 32% 28%, var(--piece-b-light) 0%, var(--piece-b-base) 52%, var(--piece-b-dark) 100%);
-  border: 2px solid var(--piece-b-light);
-  box-shadow:
-    0 0 14px rgba(56, 232, 255, 0.36),
-    0 7px 14px rgba(0, 0, 0, 0.55),
-    inset 0 2px 4px rgba(255, 255, 255, 0.48);
-}
-
-body.neo-arena:not(.daylight) .piece.black::after {
-  background: radial-gradient(circle, #ffffff 0%, var(--piece-b-light) 65%, transparent 100%);
-  opacity: 0.85;
 }
 
 body.neo-arena:not(.daylight) .piece.lifted {
   transform: scale(1.14);
   box-shadow:
-    0 0 22px rgba(255, 209, 92, 0.52),
+    0 0 22px rgba(255, 209, 92, 0.6),
+    0 3px 0 var(--g-dark),
     0 14px 26px rgba(0, 0, 0, 0.65),
-    inset 0 2px 5px rgba(255, 255, 255, 0.5);
+    inset 0 2px 5px rgba(255, 255, 255, 0.6);
 }
 
 body.neo-arena:not(.daylight) .piece.forced {
   box-shadow:
     0 0 0 2.5px #ffd15c,
-    0 0 18px rgba(255, 209, 92, 0.65),
-    0 7px 14px rgba(0, 0, 0, 0.55);
+    0 0 18px rgba(255, 209, 92, 0.7),
+    0 3px 0 var(--g-dark),
+    0 8px 14px rgba(0, 0, 0, 0.55);
 }
 
+/* King: a gold neon circle with a glowing H (the glass keeps its side colour) */
 body.neo-arena:not(.daylight) .king-ring {
-  width: 66%;
+  position: relative;
+  z-index: 1;
+  width: 64%;
+  height: 64%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border-radius: 50%;
   border: 2.5px solid #ffd15c;
-  background: radial-gradient(circle, rgba(255, 209, 92, 0.28), rgba(245, 158, 11, 0.08));
-  color: #fff3b0;
-  text-shadow: 0 0 10px rgba(255, 209, 92, 0.95), 0 1px 2px rgba(0, 0, 0, 0.8);
+  background: radial-gradient(circle, rgba(255, 209, 92, 0.14), transparent 72%);
+  color: #fff6c8;
+  font-size: clamp(13px, calc(var(--board-size) / 26), 26px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(255, 209, 92, 1), 0 0 14px rgba(255, 190, 60, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);
   box-shadow:
-    0 0 14px rgba(255, 209, 92, 0.65),
-    inset 0 0 8px rgba(255, 235, 150, 0.45);
+    0 0 6px rgba(255, 209, 92, 0.95),
+    0 0 16px rgba(255, 190, 60, 0.6),
+    inset 0 0 6px rgba(255, 209, 92, 0.7);
 }
+
+/* Match Focus: keep the glass look but drop the soft glows (cheaper to paint) */
+body.neo-arena:not(.daylight).match-focus .piece.red,
+body.neo-arena:not(.daylight).match-focus .piece.black {
+  box-shadow:
+    0 3px 0 var(--g-dark),
+    inset 0 2px 4px rgba(255, 255, 255, 0.5);
+}
+body.neo-arena:not(.daylight).match-focus .piece::before { box-shadow: none; }
+body.neo-arena:not(.daylight).match-focus .king-ring { box-shadow: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 
 /* v5.6: room connection lost — moves are queued until reconnect (H5) */
 body.ws-reconnecting #roomPill { color: #f5b342; border-color: rgba(245, 179, 66, 0.55); animation: wsPulse 1.2s ease-in-out infinite; }
 @keyframes wsPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* v5.6.1: captured piece shatters and fades (~0.3 s); gold flash on promotion.
+   Both are skipped in Match Focus (board.js removes pieces instantly there). */
+.piece-wrap.shatter { pointer-events: none; z-index: 5; transition: none; }
+.piece-wrap.shatter .piece { animation: pieceShatter 300ms ease-out forwards; }
+.piece-wrap.shatter::after {
+  content: "";
+  position: absolute;
+  left: 11%; top: 11%;
+  width: 78%; height: 78%;
+  border-radius: 50%;
+  border: 2px dashed rgba(220, 250, 255, 0.95);
+  box-shadow: 0 0 12px rgba(160, 240, 255, 0.8);
+  animation: shatterRing 300ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes pieceShatter {
+  0%   { transform: scale(1); opacity: 1; filter: brightness(1); }
+  35%  { transform: scale(1.12); opacity: 0.9; filter: brightness(1.9); }
+  100% { transform: scale(0.35); opacity: 0; filter: brightness(1.2); }
+}
+@keyframes shatterRing {
+  0%   { transform: scale(0.7) rotate(0deg); opacity: 0.95; }
+  100% { transform: scale(1.55) rotate(40deg); opacity: 0; }
+}
+
+.piece-wrap.promote-flash::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 160, 0.95) 0%, rgba(255, 209, 92, 0.6) 35%, transparent 70%);
+  animation: kingFlash 800ms ease-out forwards;
+  pointer-events: none;
+  z-index: 2;
+}
+.piece-wrap.promote-flash .king-ring { animation: kingPop 520ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes kingFlash {
+  0%   { transform: scale(0.5); opacity: 1; }
+  60%  { transform: scale(1.6); opacity: 0.7; }
+  100% { transform: scale(2); opacity: 0; }
+}
+@keyframes kingPop {
+  0%   { transform: scale(0.2); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece-wrap.shatter .piece, .piece-wrap.shatter::after,
+  .piece-wrap.promote-flash::before, .piece-wrap.promote-flash .king-ring { animation-duration: 1ms; }
+}

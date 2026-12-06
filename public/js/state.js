@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Shared State, Constants & UI Helpers (v5.6.0)
+// NAKORN TRANG MAHOS — Shared State, Constants & UI Helpers (v5.6.1)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 
@@ -40,6 +40,7 @@ export const app = {
   theme: localStorage.getItem('ntmto_theme') || 'dark',
   palette: localStorage.getItem('ntmto_v55_palette') || 'neo',
   soundOn: localStorage.getItem('ntmto_sound') !== 'off',
+  volume: (() => { const v = parseFloat(localStorage.getItem('ntmto_volume')); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8; })(),
   moveHints: false,
   matchFocus: false,
   flipped: false,

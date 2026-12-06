@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.0)
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.1)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
@@ -7,7 +7,7 @@ import {
   isHost, isPrivileged, getSeatDisplayName, canEditSeatName,
   viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette
 } from './state.js';
-import { playWoodSound } from './audio.js';
+import { playWoodSound, playSound } from './audio.js';
 import {
   buildBoardGrid, updateBoardSize, renderBoard, renderAnnotations,
   pushAnnotations, bindBoardPointer, bindAnnotationPointer
@@ -54,11 +54,33 @@ function updateHostOfflineBanner() {
   }
 }
 
+// v5.6.1: sounds for game end (win / lose / draw) and an incoming draw offer.
+// They play on the change itself, so re-renders, history jumps and re-joins stay quiet.
+let lastSoundStatus = null;
+let lastOfferKey = null;
+function endSoundKind() {
+  const res = app.result || '';
+  if (/เสมอ/.test(res)) return 'draw';
+  const mySeat = app.room.online ? app.room.me?.seat : null;
+  if (!mySeat) return 'win'; // offline board / coach / spectator: a neutral "game over" fanfare
+  const winner = /ฝ่าย A ชนะ/.test(res) ? 'red' : (/ฝ่าย B ชนะ/.test(res) ? 'black' : null);
+  return winner === mySeat ? 'win' : 'lose';
+}
+function playStateChangeSounds() {
+  const offer = app.room.online ? app.room.decision?.offer : null;
+  const offerKey = offer ? `${offer.byMemberId}:${offer.at}` : null;
+  if (offerKey && offerKey !== lastOfferKey && offer.byMemberId !== app.room.me?.memberId) playSound('offer');
+  lastOfferKey = offerKey;
+  if (lastSoundStatus === 'playing' && app.status === 'finished') setTimeout(() => playSound(endSoundKind()), 250);
+  lastSoundStatus = app.status;
+}
+
 export function renderAll(opts = {}) {
   const vs = viewState();
 
   const online = app.room.online;
   const priv = isPrivileged();
+  playStateChangeSounds();
 
   // Auto-flip for Black player unless manually flipped
   if (online && !app.manualFlip) {
