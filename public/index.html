@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="นครตรัง หมากฮอส">
-  <title>นครตรัง หมากฮอส v5.6 นีโออารีน่า</title>
+  <title>นครตรัง หมากฮอส v5.6</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
@@ -26,15 +26,15 @@
     <div class="arena-glow-orb orb-gold"></div>
   </div>
 
-  <!-- ================= SCREEN 1: NEO-ARENA TITLE & LOBBY ================= -->
+  <!-- ================= SCREEN 1: NEO-ARENA HUB (v5.6.2: join first, teacher tools grouped) ================= -->
   <section id="hubScreen" class="hub-screen">
     <div class="hub-shell">
       <header class="hub-header">
         <div class="brand-row">
           <div class="brand-badge">♛</div>
           <div class="brand-text">
-            <small>สนามยุทธวิธีหมากฮอสไทย</small>
-            <h1>นครตรัง หมากฮอส <span class="ver-tag">v5.6 นีโออารีน่า</span></h1>
+            <small>ห้องเรียนหมากฮอสไทยออนไลน์</small>
+            <h1>นครตรัง หมากฮอส <span class="ver-tag">v5.6</span></h1>
           </div>
         </div>
         <div class="hub-header-actions">
@@ -43,6 +43,8 @@
           <button id="hubSoundBtn" class="btn btn-sm neo-chip-btn">🔊 เสียงเปิด</button>
         </div>
       </header>
+
+      <p class="hub-intro">ฝึกและแข่งหมากฮอสไทยกติกานครตรัง ครูสร้างห้อง นักเรียนใส่รหัสหรือสแกน QR เพื่อเข้าเล่นด้วยกัน</p>
 
       <div id="hubResumeBar" class="resume-bar hidden">
         <div>
@@ -56,54 +58,53 @@
       </div>
 
       <div class="hub-grid">
-        <div class="hub-card hub-hero">
-          <div class="hero-kicker">ห้องเรียนหมากฮอสไทยเรียลไทม์</div>
-          <h2 class="hero-title">นครตรัง หมากฮอส</h2>
-          <div class="hero-edition"><span>v5.6 นีโออารีน่า</span></div>
-          <p class="hero-sub">ยินดีต้อนรับสู่สนามแข่งขันอัจฉริยะยุคใหม่ ฝึกซ้อม ถ่ายทอดสด และวิเคราะห์เกมหมากฮอสไทยแบบลื่นไหลไร้ดีเลย์</p>
-          <div class="hub-cta-stack">
-            <button id="hubStartPracticeBtn" class="btn neo-btn-neon-green">▶ เริ่มฝึกซ้อมทันที</button>
-            <button id="hubStartCoachBtn" class="btn neo-btn-neon-gold">✎ สอนสดบนกระดาน</button>
-            <button id="hubCreateOnlineBtn" class="btn neo-btn-neon-cyan">🌐 สร้างห้องออนไลน์</button>
-          </div>
-        </div>
-
-        <div class="hub-card quick-join-card">
+        <!-- Students: join the teacher's room (first on mobile) -->
+        <form id="hubJoinForm" class="hub-card quick-join-card" novalidate autocomplete="off">
           <div class="quick-join-head">
-            <span class="quick-join-title">เข้าร่วมห้องด่วน</span>
+            <span class="quick-join-title">เข้าห้องของครู</span>
+            <small class="quick-join-hint">ใส่ชื่อและรหัสห้องที่ครูให้ หรือสแกน QR</small>
           </div>
           <div class="quick-field">
-            <label for="hubNameInput" class="quick-label">ชื่อผู้เล่น</label>
-            <input id="hubNameInput" class="input quick-input" maxlength="40" placeholder="กรอกชื่อผู้เล่น" value="ผู้เล่น">
+            <label for="hubNameInput" class="quick-label">ชื่อของคุณ <span class="req" aria-hidden="true">*</span></label>
+            <input id="hubNameInput" class="input quick-input" maxlength="40" placeholder="พิมพ์ชื่อจริงของคุณ" required autocomplete="nickname" enterkeyhint="next">
+            <small id="hubNameError" class="quick-error hidden" role="alert">กรุณาใส่ชื่อก่อนเข้าห้อง</small>
           </div>
           <div class="quick-field">
-            <label for="hubCodeInput" class="quick-label">รหัสห้อง 6 หลัก</label>
-            <input id="hubCodeInput" class="input room-code-in quick-code" maxlength="8" placeholder="เช่น TR7K9M">
+            <label for="hubCodeInput" class="quick-label">รหัสห้อง 6 ตัว</label>
+            <input id="hubCodeInput" class="input room-code-in quick-code" maxlength="6" placeholder="เช่น TR7K9M" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
           </div>
           <label class="quick-check">
             <input id="hubJoinObserver" type="checkbox">
             <span>เข้าชมอย่างเดียว</span>
           </label>
-          <button id="hubJoinBtn" class="btn neo-btn-join-mix quick-join-btn">เข้าห้อง</button>
+          <button id="hubJoinBtn" type="submit" class="btn neo-btn-join-mix quick-join-btn">เข้าห้อง</button>
+          <button id="hubScanBtn" type="button" class="btn quick-scan-btn">📷 สแกน QR เข้าห้อง</button>
+        </form>
+
+        <!-- Teachers / coaches: one primary action, the rest as smaller tools -->
+        <div class="hub-card hub-hero teacher-card">
+          <div class="hero-kicker">สำหรับครู / ผู้ฝึกสอน</div>
+          <button id="hubCreateOnlineBtn" class="btn neo-btn-neon-cyan teacher-primary">🌐 สร้างห้องออนไลน์</button>
+          <small class="teacher-note">ได้รหัสห้องและ QR ให้นักเรียนเข้าได้ทันที</small>
+          <div class="teacher-tools">
+            <button id="hubStartCoachBtn" class="hub-tile tile-gold"><b>✎ สอนสดบนกระดาน</b></button>
+            <button id="hubMatchBtn" class="hub-tile tile-cyan"><b>⏱ จำลองการแข่งขัน</b></button>
+            <button id="hubSetupBtn" class="hub-tile tile-violet"><b>⚙ ตั้งกระดาน / โจทย์</b></button>
+            <button id="hubImportBtn" class="hub-tile tile-gold"><b>▣ นำเข้าบันทึกเกม</b></button>
+          </div>
         </div>
       </div>
 
-      <div class="hub-subcards">
-        <button id="hubMatchBtn" class="hub-tile tile-cyan">
-          <b>จำลองการแข่งขัน (จับเวลา)</b>
-        </button>
-        <button id="hubSetupBtn" class="hub-tile tile-violet">
-          <b>ตั้งกระดาน / โจทย์ฝึก</b>
-        </button>
-        <button id="hubImportBtn" class="hub-tile tile-gold">
-          <b>นำเข้าบันทึกเกม</b>
-        </button>
+      <div class="hub-extra">
+        <button id="hubStartPracticeBtn" class="btn neo-btn-neon-green">▶ ฝึกเล่นบนเครื่องนี้</button>
+        <button id="hubRulesBtn" class="btn neo-chip-btn">📖 กติกาและวิธีเล่น</button>
       </div>
+
+      <footer class="maker-credit">
+        <span>พัฒนาโดย ครูถนัดกิจ สุภารัตน์</span>
+        <span>โรงเรียนเทศบาล 2 (วัดกะพังสุรินทร์) เทศบาลนครตรัง</span>
+      </footer>
     </div>
-  <div class="maker-credit">
-    <span>ครูถนัดกิจ สุภารัตน์</span>
-    <span>โรงเรียนเทศบาล2(วัดกะพังสุรินทร์) เทศบาลนครตรัง</span>
-  </div>
   </section>
 
 
