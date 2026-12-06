@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS CORE ENGINE v5.4.0 (Isomorphic ES Module: Client & Server)
+// NAKORN TRANG MAHOS CORE ENGINE v5.6.0 (Isomorphic ES Module: Client & Server)
 // Thai Checkers Locked Rules Spec (Phase 0):
 //  - 8x8 board, 32 playable dark squares (index 0..31 -> display 1..32)
 //  - Side A (red, moves first): starts at 24..31, moves up (row -> 0)
@@ -11,9 +11,57 @@
 //    OR 3-fold canonical position + side-to-move repetition. Win takes precedence over draw.
 // ============================================================================
 
-export const APP_VERSION = '5.5.0';
+export const APP_VERSION = '5.6.0'; // Single source of truth for the app version (v5.6)
 export const P = { EMPTY: 0, RED: 1, RED_KING: 2, BLACK: 3, BLACK_KING: 4 };
 export const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+// ----------------------------------------------------------------------------
+// v5.6 SECURITY HELPERS: safe ids, colors and annotation keys (H1/H2)
+// ----------------------------------------------------------------------------
+export const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+export const ANN_COLORS = ['gold', 'red', 'green'];
+
+export function isSafeId(v) {
+  // Also rejects names that collide with Object.prototype (__proto__, constructor, ...)
+  return typeof v === 'string' && SAFE_ID_RE.test(v) && !(v in Object.prototype);
+}
+
+export function safeId(v, fallback = '') {
+  if (isSafeId(v)) return v;
+  const cleaned = String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  return isSafeId(cleaned) ? cleaned : fallback;
+}
+
+export function safeColor(c) {
+  return ANN_COLORS.includes(c) ? c : 'gold';
+}
+
+export function safeAnnKey(k) {
+  const m = String(k ?? '').match(/^([A-Za-z0-9_-]{1,40})@(-1|\d{1,4})$/);
+  return m && isSafeId(m[1]) ? `${m[1]}@${m[2]}` : '';
+}
+
+function randomToken() {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  } catch (_) {}
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+// Unique variation id (M5): random UUID part + collision check against existing lines
+export function newLineId(lines) {
+  for (let i = 0; i < 20; i++) {
+    const id = 'v_' + randomToken();
+    if (!lines || !Object.prototype.hasOwnProperty.call(lines, id)) return id;
+  }
+  let n = Object.keys(lines || {}).length + 1;
+  while (lines && Object.prototype.hasOwnProperty.call(lines, 'v_n' + n)) n++;
+  return 'v_n' + n;
+}
+
+export function hasLine(lines, id) {
+  return !!lines && typeof id === 'string' && Object.prototype.hasOwnProperty.call(lines, id) && !!lines[id];
+}
 
 export function initialBoard() {
   const b = Array(32).fill(P.EMPTY);
@@ -359,7 +407,7 @@ export function rulesOutcome(board, turn, moves) {
 }
 
 export function applyMoveToLines(lines, activeLineId, pointer, path, meta = {}) {
-  const parent = lines[activeLineId] || lines.main;
+  const parent = hasLine(lines, activeLineId) ? lines[activeLineId] : lines.main;
   if (!parent) return { ok: false, message: 'ไม่พบสายการเดินหลัก' };
   const ptr = Math.max(-1, Math.min(parent.moves.length - 1, Number(pointer)));
   const beforeBoard = ptr < 0 ? parent.baseBoard.slice() : parent.moves[ptr].afterBoard.slice();
@@ -390,9 +438,12 @@ export function applyMoveToLines(lines, activeLineId, pointer, path, meta = {}) 
   let branchName = '';
 
   const existingNext = parent.moves[ptr + 1] || null;
+  // meta.forceBranch (L12): a legacy v5.3 variation that continues AFTER the last move must still
+  // become its own variation instead of being appended to the parent line.
+  const wantBranch = ptr < parent.moves.length - 1 || !!meta.forceBranch;
   if (existingNext && samePath(existingNext.path, entry.path)) {
     nextPointer = ptr + 1;
-  } else if (ptr < parent.moves.length - 1) {
+  } else if (wantBranch) {
     const child = Object.values(lines).find(
       l => l.parentLineId === parent.id && l.parentPointer === ptr && l.moves.length > 0 && samePath(l.moves[0].path, entry.path)
     );
@@ -401,7 +452,7 @@ export function applyMoveToLines(lines, activeLineId, pointer, path, meta = {}) 
       nextPointer = 0;
       branchName = child.name;
     } else {
-      const id = 'v_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 999);
+      const id = newLineId(lines);
       const count = Object.values(lines).filter(l => l.id !== 'main').length + 1;
       const name = meta.branchName || ('แนวเดินย่อย ' + count);
       const basePly = (parent.basePly || 0) + ptr + 1;
@@ -435,6 +486,110 @@ export function applyMoveToLines(lines, activeLineId, pointer, path, meta = {}) 
     branched,
     branchName
   };
+}
+
+// ----------------------------------------------------------------------------
+// v5.6 COMPACT STORAGE / WIRE FORMAT (M2, L9)
+// beforeBoard of move i is always the afterBoard of move i-1 (or the line's baseBoard),
+// so it is dropped for storage & network and restored with hydrateLines().
+// ----------------------------------------------------------------------------
+export function compactLines(lines) {
+  const out = {};
+  for (const [id, line] of Object.entries(lines || {})) {
+    if (!line) continue;
+    out[id] = { ...line, moves: (line.moves || []).map(m => { const { beforeBoard, ...rest } = m; return rest; }) };
+  }
+  return out;
+}
+
+export function hydrateLines(lines) {
+  for (const line of Object.values(lines || {})) {
+    if (!line || !Array.isArray(line.moves)) continue;
+    let prev = line.baseBoard;
+    for (const m of line.moves) {
+      if (!Array.isArray(m.beforeBoard) && Array.isArray(prev)) m.beforeBoard = prev.slice();
+      prev = m.afterBoard;
+    }
+  }
+  return lines;
+}
+
+// v5.6 (M1/M7/H1/L6): rebuild a move tree from untrusted input by replaying every path
+// through the rule engine. Only main.baseBoard/baseTurn, line names, parent links, paths,
+// comments and badges are taken from the input; every board is recomputed.
+export function rebuildLinesFromInput(rawLines, opts = {}) {
+  const maxLines = Number(opts.maxLines) || 40;
+  const maxMoves = Number(opts.maxMoves) || 300;
+  const fbBoard = validBoard(opts.fallbackBoard) ? opts.fallbackBoard : initialBoard();
+  const fbTurn = opts.fallbackTurn === 'black' ? 'black' : 'red';
+  const src = rawLines && typeof rawLines === 'object' && !Array.isArray(rawLines) ? rawLines : {};
+  const rawMain = Object.prototype.hasOwnProperty.call(src, 'main') && src.main && typeof src.main === 'object' ? src.main : null;
+  const lines = {
+    main: newLine('main', (rawMain && rawMain.name) || 'แนวหลัก',
+      rawMain && validBoard(rawMain.baseBoard) ? rawMain.baseBoard : fbBoard,
+      rawMain ? (rawMain.baseTurn === 'black' ? 'black' : 'red') : fbTurn)
+  };
+  const idMap = Object.create(null);
+  idMap.main = 'main';
+  let dropped = 0;
+
+  const replay = (rawLine, newId) => {
+    const moves = Array.isArray(rawLine.moves) ? rawLine.moves.slice(0, maxMoves) : [];
+    let lineId = newId, ptr = -1;
+    for (const rm of moves) {
+      const path = rm && Array.isArray(rm.path) ? rm.path.map(Number) : null;
+      const line = lines[lineId];
+      if (!path) { dropped++; break; }
+      const before = ptr < 0 ? line.baseBoard : line.moves[ptr].afterBoard;
+      const turn = ptr < 0 ? line.baseTurn : line.moves[ptr].turnAfter;
+      const chk = validateCompleteMove(before, turn, path);
+      if (!chk.ok) { dropped++; break; }
+      line.moves.push({
+        n: (line.basePly || 0) + line.moves.length + 1,
+        side: turn,
+        notation: chk.notation,
+        path: path.slice(),
+        captured: chk.captured.slice(),
+        beforeBoard: before.slice(),
+        afterBoard: chk.board.slice(),
+        turnBefore: turn,
+        turnAfter: chk.turnAfter,
+        promoted: chk.promoted,
+        comment: String(rm.comment || '').replace(/[\r\n]+/g, ' ').slice(0, 300),
+        badge: ['★', '!', '?'].includes(rm.badge) ? rm.badge : '',
+        at: typeof rm.at === 'string' ? rm.at.slice(0, 30) : new Date().toISOString()
+      });
+      ptr++;
+    }
+  };
+
+  if (rawMain) replay(rawMain, 'main');
+
+  // Children in dependency order (parent must already exist); main is always processed first.
+  let pending = Object.entries(src).filter(([id, l]) => id !== 'main' && l && typeof l === 'object');
+  let progress = true;
+  while (pending.length && progress) {
+    progress = false;
+    const next = [];
+    for (const [rawId, rl] of pending) {
+      const parentNew = idMap[String(rl.parentLineId || 'main')];
+      if (!parentNew) { next.push([rawId, rl]); continue; }
+      progress = true;
+      if (Object.keys(lines).length >= maxLines) { dropped++; continue; }
+      const parent = lines[parentNew];
+      const pp = Number.isInteger(rl.parentPointer) ? rl.parentPointer : -1;
+      if (pp < -1 || pp > parent.moves.length - 1) { dropped++; continue; }
+      let newId = isSafeId(rawId) && !lines[rawId] ? rawId : newLineId(lines);
+      const before = pp < 0 ? parent.baseBoard : parent.moves[pp].afterBoard;
+      const turn = pp < 0 ? parent.baseTurn : parent.moves[pp].turnAfter;
+      lines[newId] = newLine(newId, rl.name || 'แนวเดินย่อย', before, turn, parentNew, pp, (parent.basePly || 0) + pp + 1);
+      idMap[rawId] = newId;
+      replay(rl, newId);
+    }
+    pending = next;
+  }
+  dropped += pending.length;
+  return { lines, idMap, dropped };
 }
 
 // ----------------------------------------------------------------------------
@@ -482,8 +637,8 @@ export function sanitizeAnnotations(items, maxItems = 120) {
   const clamp01 = (v) => Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 1000) / 1000;
   for (const raw of items.slice(-maxItems)) {
     if (!raw || typeof raw !== 'object') continue;
-    const id = String(raw.id || ('a_' + out.length)).slice(0, 40);
-    const color = ['gold', 'red', 'green'].includes(raw.color) ? raw.color : 'gold';
+    const id = safeId(raw.id, 'a_' + out.length);
+    const color = safeColor(raw.color);
     if (raw.type === 'pen') {
       const pts = simplifyPenPoints(raw.points, 0.012, 55);
       if (pts.length > 1) out.push({ id, type: 'pen', color, points: pts });
@@ -496,7 +651,7 @@ export function sanitizeAnnotations(items, maxItems = 120) {
       const col = Math.max(0, Math.min(7, Math.floor(Number(raw.col) || 0)));
       out.push({ id, type: 'highlight', color, row, col });
     } else if (raw.type === 'text') {
-      const text = String(raw.text || '').trim().slice(0, 80);
+      const text = String(raw.text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
       if (text) out.push({ id, type: 'text', color, x: clamp01(raw.x), y: clamp01(raw.y), text });
     }
   }
@@ -561,7 +716,7 @@ function formatLineMovesV2(lines, lineId) {
     else if (i === 0 || needNumberNext) token += `${moveNo}... `;
     token += m.notation + (m.badge || '');
     if (m.comment && m.comment.trim()) {
-      token += ` {${m.comment.trim().replace(/[{}]/g, '')}}`;
+      token += ` {${m.comment.trim().replace(/[{}]/g, '').replace(/[\r\n]+/g, ' ')}}`;
     }
     parts.push(token);
     needNumberNext = false;
@@ -619,7 +774,7 @@ export function serializeTxtV2(session) {
     if (!Array.isArray(items) || !items.length) continue;
     const cmds = [];
     for (const a of items) {
-      const col = a.color || a.style || 'gold';
+      const col = safeColor(a.color || a.style);
       if (a.type === 'arrow') {
         const s1 = squareFromNorm(a.x1, a.y1), s2 = squareFromNorm(a.x2, a.y2);
         if (s1 && s2) cmds.push(`arrow(${s1}->${s2}, ${col})`);
@@ -631,7 +786,7 @@ export function serializeTxtV2(session) {
         if (idx >= 0) cmds.push(`mark(${idx + 1}, ${col})`);
       } else if (a.type === 'text' && a.text) {
         const st = squareFromNorm(a.x, a.y);
-        const safeText = String(a.text).replace(/"/g, "'").replace(/\(/g, '[').replace(/\)/g, ']');
+        const safeText = String(a.text).replace(/[\r\n]+/g, ' ').replace(/"/g, "'").replace(/\(/g, '[').replace(/\)/g, ']');
         if (st) cmds.push(`text(${st}, "${safeText}", ${col})`);
       } else if (a.type === 'pen' && Array.isArray(a.points) && a.points.length > 1) {
         const simp = simplifyPenPoints(a.points, 0.018, 40);
@@ -700,7 +855,19 @@ export function parseTrainingText(rawText) {
     const obj = JSON.parse(text.slice(idx + marker.length).trim());
     const mainBase = obj.lines?.main?.baseBoard || obj.board || initialBoard();
     const mainTurn = obj.lines?.main?.baseTurn || obj.turn || 'red';
-    const lines = obj.lines && obj.lines.main ? obj.lines : { main: newLine('main', 'แนวหลัก', mainBase, mainTurn) };
+    // v5.6: never trust ids/boards from the JSON block (H1/M7) — replay everything through the engine
+    const { lines } = rebuildLinesFromInput(obj.lines && obj.lines.main ? obj.lines : null, {
+      fallbackBoard: validBoard(mainBase) ? mainBase : initialBoard(),
+      fallbackTurn: mainTurn
+    });
+    const annotationSets = {};
+    if (obj.annotationSets && typeof obj.annotationSets === 'object') {
+      for (const [k, items] of Object.entries(obj.annotationSets)) {
+        const key = safeAnnKey(k);
+        const clean = sanitizeAnnotations(items);
+        if (key && clean.length) annotationSets[key] = clean;
+      }
+    }
     return {
       title: obj.title || 'นำเข้าจาก TXT v1.0',
       playerA: obj.playerA || 'ผู้เล่น A',
@@ -709,7 +876,7 @@ export function parseTrainingText(rawText) {
       result: obj.result || '',
       notes: obj.notes || obj.session?.notes || '',
       lines,
-      annotationSets: obj.annotationSets || {},
+      annotationSets,
       format: 'TXT1'
     };
   }
@@ -753,9 +920,10 @@ export function parseTrainingText(rawText) {
     return null;
   }
 
-  function parseBranch(lineId, startPtr) {
+  function parseBranch(lineId, startPtr, forceFirstBranch = false) {
     let curLineId = lineId;
     let curPtr = startPtr;
+    let forceNext = forceFirstBranch;
     while (pos < tokens.length) {
       const tok = tokens[pos];
       if (tok.type === ')') { pos++; return; }
@@ -765,6 +933,7 @@ export function parseTrainingText(rawText) {
         //  1) PGN standard (v5.4+): variation is an alternative to move `curPtr` -> fork at `curPtr - 1`
         //  2) Legacy v5.3 fallback: variation continues after move `curPtr` -> fork at `curPtr`
         let forkPtr = curPtr >= 0 ? curPtr - 1 : -1;
+        let forceBranch = false;
         const nextMv = peekFirstMoveInVariation(pos);
         if (nextMv && curPtr >= 0) {
           const stAlt = getBoardAndTurnAt(lines, curLineId, curPtr - 1);
@@ -773,10 +942,11 @@ export function parseTrainingText(rawText) {
             const stCont = getBoardAndTurnAt(lines, curLineId, curPtr);
             if (stCont && validateCompleteMove(stCont.board, stCont.turn, nextMv.path).ok) {
               forkPtr = curPtr;
+              forceBranch = true;
             }
           }
         }
-        parseBranch(curLineId, forkPtr);
+        parseBranch(curLineId, forkPtr, forceBranch);
         continue;
       }
       if (tok.type === 'comment') {
@@ -789,7 +959,8 @@ export function parseTrainingText(rawText) {
       }
       if (tok.type === 'move') {
         pos++;
-        const res = applyMoveToLines(lines, curLineId, curPtr, tok.path, { badge: tok.badge });
+        const res = applyMoveToLines(lines, curLineId, curPtr, tok.path, { badge: tok.badge, forceBranch: forceNext });
+        forceNext = false;
         if (!res.ok) {
           throw new Error(`ตาเดิน ${tok.path.map(x => x + 1).join('-')} ไม่ถูกกติกา: ${res.message}`);
         }
@@ -808,7 +979,8 @@ export function parseTrainingText(rawText) {
     for (const lineStr of drawSec.split('\n')) {
       const lm = lineStr.trim().match(/^@([^\s:]+)\s*:\s*(.+)$/);
       if (!lm) continue;
-      const key = lm[1].includes('@') ? lm[1] : `main@${lm[1]}`;
+      const key = safeAnnKey(lm[1].includes('@') ? lm[1] : `main@${lm[1]}`);
+      if (!key) continue;
       const list = [];
       const regex = /(arrow|circle|mark|text|pen)\(([^)]+)\)/g;
       let m;
@@ -854,7 +1026,8 @@ export function parseTrainingText(rawText) {
           }
         }
       }
-      if (list.length) annotationSets[key] = list;
+      const cleanList = sanitizeAnnotations(list);
+      if (cleanList.length) annotationSets[key] = cleanList;
     }
   }
 

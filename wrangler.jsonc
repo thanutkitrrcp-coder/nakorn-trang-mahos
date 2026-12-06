@@ -21,6 +21,20 @@
       "new_sqlite_classes": ["MahosRoom"]
     }
   ],
+  // v5.6 (L4/M4): Cloudflare Rate Limiting bindings (limit per IP per Cloudflare location).
+  // If these are removed, the worker falls back to its in-memory limiter.
+  "ratelimits": [
+    {
+      "name": "CREATE_LIMITER",
+      "namespace_id": "5601",
+      "simple": { "limit": 15, "period": 60 }
+    },
+    {
+      "name": "JOIN_LIMITER",
+      "namespace_id": "5602",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ],
   "observability": {
     "enabled": true
   }

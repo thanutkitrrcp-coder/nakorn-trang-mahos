@@ -1623,3 +1623,7 @@ body.neo-arena:not(.daylight) .king-ring {
     0 0 14px rgba(255, 209, 92, 0.65),
     inset 0 0 8px rgba(255, 235, 150, 0.45);
 }
+
+/* v5.6: room connection lost — moves are queued until reconnect (H5) */
+body.ws-reconnecting #roomPill { color: #f5b342; border-color: rgba(245, 179, 66, 0.55); animation: wsPulse 1.2s ease-in-out infinite; }
+@keyframes wsPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }

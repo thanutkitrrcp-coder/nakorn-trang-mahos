@@ -1,8 +1,9 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Real-Time WebSocket Client & Auto-Rejoin (v5.4.0)
+// NAKORN TRANG MAHOS — Real-Time WebSocket Client & Auto-Rejoin (v5.6.0)
 // ============================================================================
+import * as Core from '/mahos-core.js';
 import {
-  app, hooks, $, RESUME_KEY, toast, closeModal
+  app, hooks, $, RESUME_KEY, toast, closeModal, viewState
 } from './state.js';
 import {
   showLaser, renderDraftShape, applyRemoteHop, clearRemoteHop, animateMovePath
@@ -29,10 +30,16 @@ export function saveResumeSession(code, token, memberId, name) {
   } catch (_) {}
 }
 
+// M4: keep the local session as long as the room itself lives (72 h TTL on the server)
+const SESSION_TTL_MS = 72 * 3600 * 1000;
+const PENDING_MOVE_MAX_AGE_MS = 90 * 1000;
+const RECONNECT_MAX_MS = 30000;
+const FATAL_CLOSE_CODES = new Set([4000, 4401, 4404]);
+
 export function loadSavedSession() {
   try {
     const saved = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
-    if (saved && saved.code && saved.token && Date.now() - saved.at < 24 * 3600 * 1000) {
+    if (saved && saved.code && saved.token && Date.now() - saved.at < SESSION_TTL_MS) {
       return saved;
     }
   } catch (_) {}
@@ -43,31 +50,95 @@ export function clearSavedSession() {
   try { localStorage.removeItem(RESUME_KEY); } catch (_) {}
 }
 
+function touchSavedSession() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
+    if (saved && saved.code === app.room.code) {
+      saved.at = Date.now();
+      localStorage.setItem(RESUME_KEY, JSON.stringify(saved));
+    }
+  } catch (_) {}
+}
+
+function isWsReady() {
+  return !!(app.room.ws && app.room.ws.readyState === WebSocket.OPEN && app.room.connected);
+}
+
 export function wsSend(obj) {
-  if (app.room.ws && app.room.ws.readyState === WebSocket.OPEN) {
+  if (isWsReady()) {
     app.room.ws.send(JSON.stringify(obj));
+    return true;
   }
+  return false;
+}
+
+// H5: moves are kept until the server confirms them, and re-sent after a reconnect.
+// The server de-duplicates by mutationId, so a re-send can never be applied twice.
+export function sendMove(msg) {
+  app.room.pendingMoves.push({ mutationId: msg.mutationId, msg, at: Date.now() });
+  if (app.room.pendingMoves.length > 5) app.room.pendingMoves.shift();
+  if (!wsSend(msg)) {
+    toast('สัญญาณหลุด — ระบบจะส่งตาเดินนี้ให้อัตโนมัติเมื่อเชื่อมต่อใหม่', 'err');
+    hooks.renderAll({ skipBoard: true });
+  }
+}
+
+function flushPendingMoves() {
+  const now = Date.now();
+  const fresh = app.room.pendingMoves.filter(p => now - p.at < PENDING_MOVE_MAX_AGE_MS);
+  if (fresh.length < app.room.pendingMoves.length) {
+    toast('ตาเดินที่ค้างนานเกินไปถูกยกเลิก กระดานแสดงสถานะล่าสุดจากเซิร์ฟเวอร์', 'err');
+  }
+  app.room.pendingMoves = fresh;
+  for (const p of fresh) wsSend(p.msg);
+}
+
+function settlePendingMove(mutationId) {
+  if (!mutationId) return;
+  app.room.pendingMoves = app.room.pendingMoves.filter(p => p.mutationId !== mutationId);
+}
+
+export function requestResync() {
+  wsSend({ type: 'resync' });
 }
 
 export function disconnectRoomWS(clearOnline = true) {
   clearTimeout(app.room.reconnectTimer);
   clearInterval(app.room.pingTimer);
   clearRemoteHop();
+  app.room.connected = false;
   if (app.room.ws) {
     const old = app.room.ws;
     app.room.ws = null;
-    try { old.onclose = null; old.onerror = null; old.close(); } catch (_) {}
+    try { old.onclose = null; old.onerror = null; old.onmessage = null; old.close(); } catch (_) {}
   }
   if (clearOnline) {
     app.room.online = false;
     app.room.code = '';
     app.room.token = '';
     app.room.memberId = '';
+    app.room.pendingMoves = [];
+    app.room.reconnectAttempts = 0;
+    app.room.linesRev = 0;
+    app.room.annRev = 0;
     syncRoomUrl('');
   }
 }
 
+function viewKey() {
+  const vs = viewState();
+  return `${vs.lineId}@${vs.pointer}|${vs.turn}|${vs.board.join('')}`;
+}
+
+let versionNoticeShown = false;
+
 export function applyServerRoom(r, opts = {}) {
+  if (!versionNoticeShown && r.appVersion && r.appVersion !== Core.APP_VERSION) {
+    versionNoticeShown = true;
+    toast(`มีเวอร์ชันใหม่ (v${r.appVersion}) กรุณาปิดแล้วเปิดแอปใหม่ หรือกดรีเฟรช`, '');
+  }
+  const keyBefore = app.pendingCapture ? viewKey() : '';
+
   app.room.version = r.version;
   app.room.me = r.me;
   app.room.seats = r.seats || { red: null, black: null };
@@ -87,40 +158,98 @@ export function applyServerRoom(r, opts = {}) {
   app.notes = r.notes || '';
   app.board = r.board.slice();
   app.turn = r.turn;
-  app.lines = r.lines;
-  app.activeLineId = r.activeLineId;
+
+  // L9: the server only sends lines / annotations when they changed (tracked by revision numbers)
+  let needResync = false;
+  if (r.lines) {
+    app.lines = Core.hydrateLines(r.lines);
+    app.room.linesRev = r.linesRev || 0;
+  } else if ((r.linesRev || 0) !== app.room.linesRev) {
+    needResync = true;
+  }
+  if (r.annotationSets) {
+    app.annotationSets = r.annotationSets;
+    app.room.annRev = r.annRev || 0;
+  } else if ((r.annRev || 0) !== app.room.annRev) {
+    needResync = true;
+  }
+
+  app.activeLineId = Core.hasLine(app.lines, r.activeLineId) ? r.activeLineId : 'main';
   app.pointer = r.pointer;
   app.lastMove = r.lastMove;
   app.status = r.status;
   app.result = r.result || '';
-  app.annotationSets = r.annotationSets || {};
   app.coachMode = r.coachMode || { active: false, lineId: r.activeLineId, pointer: r.pointer };
-  app.pendingCapture = null;
-  app.selected = null;
-  app.legalTargets = [];
-  hooks.renderAll(opts);
+
+  // M8: keep an unfinished multi-capture if the position on screen did not change
+  // (e.g. someone joined or renamed while the player was in the middle of a capture chain)
+  const keep = !!app.pendingCapture && !opts.forceReset && keyBefore === viewKey();
+  if (!keep) {
+    app.pendingCapture = null;
+    app.selected = null;
+    app.legalTargets = [];
+  }
+  hooks.renderAll(keep ? { ...opts, skipBoard: false } : opts);
+  if (needResync) requestResync();
+}
+
+function scheduleReconnect() {
+  if (!app.room.online) return;
+  clearTimeout(app.room.reconnectTimer);
+  // L2: exponential backoff with jitter (1 s, 2 s, 4 s ... max 30 s)
+  const n = app.room.reconnectAttempts++;
+  const delay = Math.min(RECONNECT_MAX_MS, 1000 * Math.pow(2, n)) + Math.floor(Math.random() * 500);
+  app.room.reconnectTimer = setTimeout(() => connectRoomWS(), delay);
+}
+
+function handleFatal(onAuthFail, message) {
+  disconnectRoomWS(true);
+  clearSavedSession();
+  if (onAuthFail) { onAuthFail(); return; }
+  toast(message, 'err');
+  hooks.leaveToHub();
 }
 
 export function connectRoomWS({ onAuthFail = null } = {}) {
   disconnectRoomWS(false);
   if (!app.room.online || !app.room.code || !app.room.token) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${proto}//${location.host}/ws/${app.room.code}?token=${encodeURIComponent(app.room.token)}`;
+  // L3: the token is no longer in the URL (URLs can end up in logs); it is the first message instead
+  const wsUrl = `${proto}//${location.host}/ws/${encodeURIComponent(app.room.code)}`;
   const ws = new WebSocket(wsUrl);
   app.room.ws = ws;
   let everOpened = false;
+  hooks.renderAll({ skipBoard: true });
 
   ws.onopen = () => {
     everOpened = true;
-    syncRoomUrl(app.room.code);
-    wsSend({ type: 'ping', clientTime: Date.now() });
-    app.room.pingTimer = setInterval(() => wsSend({ type: 'ping', clientTime: Date.now() }), 15000);
+    ws.send(JSON.stringify({ type: 'auth', token: app.room.token }));
   };
 
   ws.onmessage = (ev) => {
+    if (app.room.ws !== ws) return;
     let msg;
     try { msg = JSON.parse(ev.data); } catch (_) { return; }
 
+    if (msg.type === 'auth_ok') {
+      app.room.connected = true;
+      app.room.reconnectAttempts = 0;
+      syncRoomUrl(app.room.code);
+      touchSavedSession();
+      wsSend({ type: 'ping', clientTime: Date.now() });
+      clearInterval(app.room.pingTimer);
+      app.room.pingTimer = setInterval(() => wsSend({ type: 'ping', clientTime: Date.now() }), 15000);
+      if (app.room.pendingMoves.length) {
+        toast('เชื่อมต่อใหม่แล้ว กำลังส่งตาเดินที่ค้างอยู่', 'ok');
+        flushPendingMoves();
+      }
+      hooks.renderAll({ skipBoard: true });
+      return;
+    }
+    if (msg.type === 'auth_fail') {
+      handleFatal(onAuthFail, msg.reason === 'room_not_found' ? 'ห้องนี้หมดอายุหรือถูกปิดไปแล้ว' : 'ไม่สามารถกลับเข้าห้องเดิมได้ กรุณาเข้าร่วมใหม่');
+      return;
+    }
     if (msg.type === 'pong') {
       const rtt = Date.now() - (msg.clientTime || Date.now());
       app.room.serverOffsetMs = (msg.serverNow + rtt / 2) - Date.now();
@@ -128,6 +257,10 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
     }
     if (msg.type === 'error') {
       toast(msg.message || 'เกิดข้อผิดพลาด', 'err');
+      return;
+    }
+    if (msg.type === 'ack') {
+      settlePendingMove(msg.mutationId);
       return;
     }
     if (msg.type === 'ephemeral') {
@@ -144,10 +277,12 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
 
       const isOwnMove = !!(msg.mutationId && app.room.myMutations.has(msg.mutationId));
       if (isOwnMove) app.room.myMutations.delete(msg.mutationId);
+      settlePendingMove(msg.mutationId);
       const isMoveEvt = msg.lastEvent === 'move' || msg.lastEvent === 'coach_move';
       const shouldAnimRemote = !isOwnMove && isMoveEvt && Array.isArray(msg.movePath) && msg.room.version > prevVersion;
 
-      applyServerRoom(msg.room, { skipBoard: shouldAnimRemote });
+      // H4: a rejected move always resets the board to the server state
+      applyServerRoom(msg.room, { skipBoard: shouldAnimRemote, forceReset: msg.lastEvent === 'rejected' });
       if (shouldAnimRemote) {
         animateMovePath(prevBoard, msg.movePath, hopsAlreadyShown);
       }
@@ -157,22 +292,31 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
     }
   };
 
-  ws.onclose = (ev) => {
+  ws.onclose = async (ev) => {
+    if (app.room.ws !== ws) return;
     clearInterval(app.room.pingTimer);
+    app.room.connected = false;
+    app.room.ws = null;
     if (ev.code === 4000) {
-      clearSavedSession();
-      toast('คุณถูกนำออกจากห้อง', 'err');
-      hooks.leaveToHub();
+      handleFatal(null, 'คุณถูกนำออกจากห้อง');
       return;
     }
-    // If initial auto-rejoin failed before opening (room expired/deleted or unauthorized)
-    if (!everOpened && onAuthFail) {
-      onAuthFail();
+    if (FATAL_CLOSE_CODES.has(ev.code)) {
+      handleFatal(onAuthFail, 'ไม่สามารถกลับเข้าห้องเดิมได้ กรุณาเข้าร่วมใหม่');
       return;
     }
-    if (app.room.online) {
-      app.room.reconnectTimer = setTimeout(() => connectRoomWS(), 1600);
+    if (!everOpened) {
+      // Upgrade failed: check whether the room still exists before retrying (L2)
+      try {
+        const check = await fetch(`/api/rooms/${encodeURIComponent(app.room.code)}`);
+        if (check.status === 404) {
+          handleFatal(onAuthFail, 'ห้องนี้หมดอายุหรือถูกปิดไปแล้ว');
+          return;
+        }
+      } catch (_) { /* offline: keep retrying */ }
     }
+    hooks.renderAll({ skipBoard: true });
+    scheduleReconnect();
   };
 }
 
@@ -181,9 +325,10 @@ export async function createOnlineRoom({ mode = 'practice', clock = { type: 'non
   try {
     const body = { hostName, mode, clock, goal: app.goal, title: app.title };
     if (fromCurrentBoard) {
+      // The server replays every path itself (M7), so only the compact tree is sent
       body.board = app.board;
       body.turn = app.turn;
-      body.lines = app.lines;
+      body.lines = Core.compactLines(app.lines);
       body.activeLineId = app.activeLineId;
       body.pointer = app.pointer;
       body.lastMove = app.lastMove;
@@ -194,9 +339,10 @@ export async function createOnlineRoom({ mode = 'practice', clock = { type: 'non
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
-    const data = await resp.json();
+    const data = await resp.json().catch(() => ({ ok: false, message: `สร้างห้องไม่สำเร็จ (HTTP ${resp.status})` }));
     if (!data.ok) throw new Error(data.message || 'สร้างห้องไม่สำเร็จ');
 
+    disconnectRoomWS(true);
     app.room.online = true;
     app.room.code = data.code;
     app.room.token = data.token;
@@ -223,9 +369,10 @@ export async function joinOnlineRoom(code, name, desiredRole = 'player') {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name || 'ผู้เข้าร่วม', desiredRole })
     });
-    const data = await resp.json();
+    const data = await resp.json().catch(() => ({ ok: false, message: `เข้าร่วมไม่สำเร็จ (HTTP ${resp.status})` }));
     if (!data.ok) throw new Error(data.message || 'ไม่พบห้องนี้');
 
+    disconnectRoomWS(true);
     app.room.online = true;
     app.room.code = data.code;
     app.room.token = data.token;
@@ -253,6 +400,7 @@ export async function resumeSavedRoom(saved, { silentFail = false } = {}) {
       if (!silentFail) toast('ห้องเดิมหมดอายุหรือถูกปิดไปแล้ว', 'err');
       return false;
     }
+    disconnectRoomWS(true);
     app.room.online = true;
     app.room.code = saved.code;
     app.room.token = saved.token;

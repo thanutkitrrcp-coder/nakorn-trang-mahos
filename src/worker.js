@@ -1,5 +1,9 @@
 // ============================================================================
-// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.4.0
+// NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.6.0
+// Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
+//  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
+//  - Safe ids/colors, strict ephemeral validation, token sent as first WS message
+//  - Match-mode referee protections, rejected moves trigger a resync, compact storage/wire format
 // Phase 2.5 Hardening:
 //  - Split DO SQLite storage keys (meta / line:* / ann:*) to prevent 128 KB key limit
 //  - Seamless migration from legacy single "room" key
@@ -15,7 +19,14 @@ const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 // Security, Anti-Spam & Storage Guardrails
 const ROOM_TTL_MS = 72 * 60 * 60 * 1000;      // Auto-delete idle rooms after 72h
 const HOST_OFFLINE_CLAIM_MS = 30 * 1000;      // Allow claim_host if Host offline >= 30s
-const MAX_WS_MSG_BYTES = 32 * 1024;           // 32 KB max per WebSocket message
+const MAX_WS_MSG_BYTES = 160 * 1024;          // Hard cap per WebSocket message (load_txt only)
+const MAX_WS_CMD_BYTES = 24 * 1024;           // Normal commands
+const MAX_WS_EPHEMERAL_BYTES = 4 * 1024;      // Laser / live stroke / hop
+const MAX_TXT_CHARS = 120 * 1024;             // TXT text sent to load_txt
+const MAX_CREATE_BODY_BYTES = 256 * 1024;     // POST /api/rooms
+const OBSERVER_PRUNE_MS = 10 * 60 * 1000;     // Offline observers can be pruned after 10 min when room is full
+const UNAUTH_SOCKET_MS = 15 * 1000;           // Sockets must authenticate within 15 s
+const TTL_RECHECK_MS = 60 * 60 * 1000;        // After TTL with sockets still open: re-check hourly (M3)
 const MAX_PARTICIPANTS = 60;                  // Max members per room
 const MAX_LINES = 40;                         // Max Move Tree variations per room
 const MAX_MOVES_PER_LINE = 300;               // Max plies per line
@@ -25,26 +36,64 @@ const WS_RATE_WINDOW_MS = 5000;
 const WS_MAX_DURABLE_PER_WIN = 30;
 const WS_MAX_EPHEMERAL_PER_WIN = 200;
 
-// Lightweight per-isolate IP rate limiter for POST /api/rooms
-const CREATE_LIMIT_WINDOW_MS = 60 * 1000;
-const CREATE_LIMIT_MAX = 15;
-const ipCreateBuckets = new Map();
+// Rate limiting (L4/M4): uses Cloudflare Rate Limiting bindings (CREATE_LIMITER / JOIN_LIMITER in
+// wrangler.jsonc) when available, otherwise falls back to a per-isolate in-memory window.
+const LIMIT_WINDOW_MS = 60 * 1000;
+const FALLBACK_LIMITS = { create: 15, join: 30 };
+const memBuckets = new Map();
 
-function checkCreateRateLimit(request) {
-  const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "local";
+function clientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "local";
+}
+
+function memoryRateLimit(key, max) {
   const now = Date.now();
-  let bucket = ipCreateBuckets.get(ip);
-  if (!bucket || now - bucket.start >= CREATE_LIMIT_WINDOW_MS) {
-    bucket = { start: now, count: 0 };
-  }
+  let bucket = memBuckets.get(key);
+  if (!bucket || now - bucket.start >= LIMIT_WINDOW_MS) bucket = { start: now, count: 0 };
   bucket.count += 1;
-  ipCreateBuckets.set(ip, bucket);
-  if (ipCreateBuckets.size > 500) {
-    for (const [k, v] of ipCreateBuckets.entries()) {
-      if (now - v.start >= CREATE_LIMIT_WINDOW_MS) ipCreateBuckets.delete(k);
+  memBuckets.set(key, bucket);
+  if (memBuckets.size > 1000) {
+    for (const [k, v] of memBuckets.entries()) {
+      if (now - v.start >= LIMIT_WINDOW_MS) memBuckets.delete(k);
     }
   }
-  return bucket.count <= CREATE_LIMIT_MAX;
+  return bucket.count <= max;
+}
+
+export async function checkRateLimit(env, kind, request) {
+  const ip = clientIp(request);
+  const binding = kind === "create" ? env.CREATE_LIMITER : env.JOIN_LIMITER;
+  if (binding && typeof binding.limit === "function") {
+    try {
+      const { success } = await binding.limit({ key: kind + ":" + ip });
+      return !!success;
+    } catch (_) { /* fall through to memory limiter */ }
+  }
+  return memoryRateLimit(kind + ":" + ip, FALLBACK_LIMITS[kind] || 15);
+}
+
+// L5: read the real body and check its byte length (content-length may be absent with chunked uploads)
+async function readLimitedText(request, maxBytes) {
+  const cl = Number(request.headers.get("content-length") || 0);
+  if (cl > maxBytes) return { ok: false };
+  if (!request.body) return { ok: true, text: "" };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch (_) {}
+      return { ok: false };
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+  return { ok: true, text: new TextDecoder().decode(buf) };
 }
 
 function generateRoomCode() {
@@ -86,15 +135,16 @@ export default {
 
     // Create a new room
     if (path === "/api/rooms" && request.method === "POST") {
-      if (!checkCreateRateLimit(request)) {
+      if (!(await checkRateLimit(env, "create", request))) {
         return jsonResponse({ ok: false, message: "สร้างห้องถี่เกินไป กรุณารอสักครู่แล้วลองใหม่" }, 429);
       }
-      const cl = Number(request.headers.get("content-length") || 0);
-      if (cl > 256 * 1024) {
+      const read = await readLimitedText(request, MAX_CREATE_BODY_BYTES);
+      if (!read.ok) {
         return jsonResponse({ ok: false, message: "ขนาดข้อมูลใหญ่เกินกำหนด" }, 413);
       }
       let body = {};
-      try { body = await request.json(); } catch (_) {}
+      try { body = JSON.parse(read.text || "{}") || {}; } catch (_) {}
+      if (typeof body !== "object" || Array.isArray(body)) body = {};
       const code = generateRoomCode();
       const id = env.MAHOS_ROOM.idFromName(code);
       const stub = env.MAHOS_ROOM.get(id);
@@ -113,10 +163,15 @@ export default {
       const id = env.MAHOS_ROOM.idFromName(code);
       const stub = env.MAHOS_ROOM.get(id);
       if (roomMatch[2] === "/join" && request.method === "POST") {
+        if (!(await checkRateLimit(env, "join", request))) {
+          return jsonResponse({ ok: false, message: "เข้าร่วมห้องถี่เกินไป กรุณารอสักครู่แล้วลองใหม่" }, 429);
+        }
+        const read = await readLimitedText(request, 4 * 1024);
+        if (!read.ok) return jsonResponse({ ok: false, message: "ขนาดข้อมูลใหญ่เกินกำหนด" }, 413);
         return stub.fetch(new Request("https://room.internal/join", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: await request.text()
+          body: read.text || "{}"
         }));
       }
       if (!roomMatch[2] && request.method === "GET") {
@@ -124,14 +179,16 @@ export default {
       }
     }
 
-    // WebSocket upgrade: /ws/:code?token=...
+    // WebSocket upgrade: /ws/:code  (v5.6: token is sent as the first message, not in the URL)
     const wsMatch = path.match(/^\/ws\/([A-Za-z0-9-]+)$/);
     if (wsMatch) {
       const code = normalizeCode(wsMatch[1]);
       const id = env.MAHOS_ROOM.idFromName(code);
       const stub = env.MAHOS_ROOM.get(id);
       const wsUrl = new URL("https://room.internal/ws");
-      wsUrl.search = url.search;
+      // Legacy clients (v5.5 cached by the service worker) still send ?token=; keep accepting it for one version.
+      const legacyToken = url.searchParams.get("token");
+      if (legacyToken) wsUrl.searchParams.set("token", legacyToken);
       return stub.fetch(new Request(wsUrl.toString(), request));
     }
 
@@ -147,6 +204,60 @@ export default {
 // DURABLE OBJECT: MahosRoom (Split-Key SQLite Persistence + Unified Alarms)
 // ============================================================================
 
+const BADGES = ["★", "!", "?"];
+
+function clamp01(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(Math.max(0, Math.min(1, n)) * 1000) / 1000 : 0;
+}
+
+function sqIndex(v) {
+  return Number.isInteger(v) && v >= 0 && v <= 31 ? v : -1;
+}
+
+function stateAt(line, ptr) {
+  if (!line || ptr < 0 || !line.moves[ptr]) {
+    return { board: (line ? line.baseBoard : Core.initialBoard()).slice(), turn: line ? line.baseTurn : "red", lastMove: null };
+  }
+  const m = line.moves[ptr];
+  return {
+    board: m.afterBoard.slice(),
+    turn: m.turnAfter,
+    lastMove: { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] }
+  };
+}
+
+// H2/M6: rebuild ephemeral payloads from scratch so nothing user-controlled reaches other screens raw.
+export function sanitizeEphemeral(kind, data) {
+  if (kind === "laser") {
+    if (!data || typeof data !== "object") return { ok: true, data: null };
+    return { ok: true, data: { x: clamp01(data.x), y: clamp01(data.y) } };
+  }
+  if (kind === "stroke") {
+    if (!data || typeof data !== "object") return { ok: true, data: null };
+    if (!["pen", "arrow", "circle"].includes(data.type)) return { ok: false };
+    const pt = (p) => ({ x: clamp01(p && p.x), y: clamp01(p && p.y) });
+    return {
+      ok: true,
+      data: {
+        type: data.type,
+        color: Core.safeColor(data.color),
+        start: pt(data.start),
+        cur: pt(data.cur),
+        points: data.type === "pen" ? Core.simplifyPenPoints(Array.isArray(data.points) ? data.points.slice(-400) : [], 0.006, 80) : []
+      }
+    };
+  }
+  if (kind === "hop") {
+    if (!data || typeof data !== "object") return { ok: false };
+    const from = sqIndex(data.from), to = sqIndex(data.to);
+    if (from < 0 || to < 0 || from === to) return { ok: false };
+    const captured = sqIndex(data.captured);
+    return { ok: true, data: { from, to, captured } };
+  }
+  return { ok: false };
+}
+
 export class MahosRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -154,11 +265,11 @@ export class MahosRoom extends DurableObject {
     this.wsRates = new Map();
   }
 
-  // ---------------- SPLIT STORAGE LAYER (Prevents 128 KB per-key limit) ----------------
+  // ---------------- SPLIT STORAGE LAYER ----------------
   async loadRoom() {
     if (this.room) return this.room;
 
-    // 1) Try new split-key schema ("meta", "line:*", "ann:*")
+    // 1) Split-key schema ("meta", "line:*", "ann:*")
     const meta = await this.ctx.storage.get("meta");
     if (meta && typeof meta === "object") {
       const lineIds = Array.isArray(meta.lineIds) ? meta.lineIds : ["main"];
@@ -177,6 +288,7 @@ export class MahosRoom extends DurableObject {
       if (!lines.main) {
         lines.main = Core.newLine("main", "แนวหลัก", meta.board || Core.initialBoard(), meta.turn || "red");
       }
+      Core.hydrateLines(lines); // v5.6 compact storage: restore beforeBoard
 
       const annotationSets = {};
       for (const k of annKeys) {
@@ -190,22 +302,29 @@ export class MahosRoom extends DurableObject {
         annotationSets,
         seatLabels: meta.seatLabels || { red: "", black: "" },
         hostOfflineSince: meta.hostOfflineSince || 0,
-        lastActivityAt: meta.lastActivityAt || meta.updatedAt || Date.now()
+        lastActivityAt: meta.lastActivityAt || meta.updatedAt || Date.now(),
+        linesRev: meta.linesRev || 1,
+        annRev: meta.annRev || 1,
+        recentMutationIds: Array.isArray(meta.recentMutationIds) ? meta.recentMutationIds : []
       };
       delete this.room.lineIds;
       delete this.room.annKeys;
       return this.room;
     }
 
-    // 2) Seamless fallback & auto-migration from legacy v5.3 single "room" key
+    // 2) Fallback & auto-migration from legacy v5.3 single "room" key
     const legacy = await this.ctx.storage.get("room");
     if (legacy && typeof legacy === "object") {
       this.room = {
         ...legacy,
         seatLabels: legacy.seatLabels || { red: "", black: "" },
         hostOfflineSince: legacy.hostOfflineSince || 0,
-        lastActivityAt: legacy.lastActivityAt || legacy.updatedAt || Date.now()
+        lastActivityAt: legacy.lastActivityAt || legacy.updatedAt || Date.now(),
+        linesRev: 1,
+        annRev: 1,
+        recentMutationIds: Array.isArray(legacy.recentMutationIds) ? legacy.recentMutationIds : []
       };
+      Core.hydrateLines(this.room.lines || {});
       await this.saveRoom({ all: true, removeLegacy: true });
       return this.room;
     }
@@ -224,6 +343,7 @@ export class MahosRoom extends DurableObject {
       k => Array.isArray(this.room.annotationSets[k]) && this.room.annotationSets[k].length > 0
     );
 
+    const compactLine = (line) => Core.compactLines({ x: line }).x; // M2: drop beforeBoard
     const writes = {};
     if (dirty.all || dirty.meta) {
       const { lines, annotationSets, ...metaRest } = this.room;
@@ -231,12 +351,12 @@ export class MahosRoom extends DurableObject {
     }
 
     if (dirty.all) {
-      for (const id of lineIds) writes["line:" + id] = this.room.lines[id];
+      for (const id of lineIds) writes["line:" + id] = compactLine(this.room.lines[id]);
       for (const k of annKeys) writes["ann:" + k] = this.room.annotationSets[k];
     } else {
       if (Array.isArray(dirty.lineIds)) {
         for (const id of dirty.lineIds) {
-          if (this.room.lines[id]) writes["line:" + id] = this.room.lines[id];
+          if (Core.hasLine(this.room.lines, id)) writes["line:" + id] = compactLine(this.room.lines[id]);
         }
       }
       if (Array.isArray(dirty.annKeys)) {
@@ -304,53 +424,88 @@ export class MahosRoom extends DurableObject {
     return false;
   }
 
+  // Resume the clock after the game returns to "playing" (L7)
+  resumeClock(room, now, resetPerMove = true) {
+    if (room.clock.type === "none") return;
+    if (room.clock.type === "perMove" && resetPerMove) {
+      room.clock.redMs = room.clock.baseSec * 1000;
+      room.clock.blackMs = room.clock.baseSec * 1000;
+    }
+    if (room.sessionStarted && room.status === "playing" && !room.coachMode.active) {
+      room.clock.paused = false;
+      room.clock.runningSince = now;
+    } else {
+      room.clock.paused = true;
+      room.clock.runningSince = 0;
+    }
+  }
+
+  socketsInfo() {
+    const authed = [];
+    const unauth = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      let att = null;
+      try { att = ws.deserializeAttachment(); } catch (_) {}
+      if (att && att.memberId) authed.push({ ws, att });
+      else unauth.push({ ws, att: att || {} });
+    }
+    return { authed, unauth };
+  }
+
   async scheduleNextAlarm(room) {
     const now = Date.now();
     const ttlDeadline = (room.lastActivityAt || room.updatedAt || now) + ROOM_TTL_MS;
-    let nextAt = ttlDeadline;
+    // M3: once the TTL has passed but tabs are still open, re-check hourly instead of every second
+    let nextAt = ttlDeadline <= now ? now + TTL_RECHECK_MS : ttlDeadline;
 
     if (this.isClockActive(room) && room.clock.runningSince) {
       const rem = room.turn === "red" ? room.clock.redMs : room.clock.blackMs;
-      if (rem > 0) {
-        const clockDeadline = now + rem + 150;
-        nextAt = Math.min(nextAt, clockDeadline);
-      }
+      if (rem > 0) nextAt = Math.min(nextAt, room.clock.runningSince + rem + 150);
+    }
+    const { unauth } = this.socketsInfo();
+    for (const { att } of unauth) {
+      nextAt = Math.min(nextAt, (att.at || now) + UNAUTH_SOCKET_MS + 500);
     }
     await this.ctx.storage.setAlarm(Math.max(now + 1000, nextAt));
   }
 
   async alarm() {
+    const now = Date.now();
+    // 0) Close sockets that never authenticated
+    for (const { ws, att } of this.socketsInfo().unauth) {
+      if (now - (att.at || 0) >= UNAUTH_SOCKET_MS) {
+        try { ws.close(4401, "Auth timeout"); } catch (_) {}
+      }
+    }
+
     const room = await this.loadRoom();
     if (!room) return;
-    const now = Date.now();
 
-    // 1) Check game clock expiry
-    const expired = this.syncClockBeforeChange(room, now);
-    if (expired) {
+    // 1) Game clock expiry
+    if (this.syncClockBeforeChange(room, now)) {
       room.version += 1;
       await this.saveRoom({ meta: true });
-      this.broadcastState(room, { lastEvent: "clock_expired", result: room.result });
+      this.broadcastState(room, { lastEvent: "clock_expired", result: room.result }, { lines: false, ann: false });
       await this.scheduleNextAlarm(room);
       return;
     }
 
-    // 2) Check 72-hour idle TTL cleanup (only if no active sockets connected)
+    // 2) 72-hour idle TTL cleanup (only when no authenticated sockets remain)
     const lastActive = room.lastActivityAt || room.updatedAt || 0;
-    const activeSockets = this.ctx.getWebSockets().length;
-    if (activeSockets === 0 && now >= lastActive + ROOM_TTL_MS) {
+    if (this.socketsInfo().authed.length === 0 && now >= lastActive + ROOM_TTL_MS) {
       await this.ctx.storage.deleteAll();
       this.room = null;
       this.wsRates.clear();
       return;
     }
 
-    // 3) Otherwise reschedule next deadline
+    // 3) Otherwise reschedule
     await this.scheduleNextAlarm(room);
   }
 
   // ---------------- HELPERS, PRESENCE & RATE LIMITING ----------------
   cleanName(v, fallback = "ผู้เล่น") {
-    return String(v || "").trim().slice(0, 40) || fallback;
+    return String(v || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 40) || fallback;
   }
 
   checkWsRate(ws, isEphemeral) {
@@ -370,17 +525,12 @@ export class MahosRoom extends DurableObject {
 
   getOnlineMemberIds() {
     const set = new Set();
-    for (const ws of this.ctx.getWebSockets()) {
-      try {
-        const att = ws.deserializeAttachment();
-        if (att && att.memberId) set.add(att.memberId);
-      } catch (_) {}
-    }
+    for (const { att } of this.socketsInfo().authed) set.add(att.memberId);
     return set;
   }
 
   findParticipantByToken(room, token) {
-    if (!room || !token) return null;
+    if (!room || !token || typeof token !== "string") return null;
     for (const p of Object.values(room.participants)) {
       if (p.token === token) return p;
     }
@@ -391,8 +541,34 @@ export class MahosRoom extends DurableObject {
     return !!p && (p.role === "host" || p.role === "coach");
   }
 
-  publicRoom(room, viewerMemberId = null) {
-    const onlineSet = this.getOnlineMemberIds();
+  isMatchLive(room) {
+    return room.mode === "match" && room.sessionStarted && room.status === "playing";
+  }
+
+  canActorMoveNow(room, actor) {
+    if (room.coachMode.active) return this.isPrivileged(actor);
+    if (!room.sessionStarted || room.status !== "playing") return false;
+    if (this.isPrivileged(actor) && room.mode === "practice") return true;
+    return !!actor.seat && actor.seat === room.turn;
+  }
+
+  meFor(room, memberId) {
+    const p = memberId ? room.participants[memberId] : null;
+    return p ? {
+      memberId: p.memberId,
+      name: p.name,
+      role: p.role,
+      seat: p.seat || null,
+      ready: !!p.ready,
+      isHost: p.memberId === room.hostMemberId
+    } : null;
+  }
+
+  // L9: shared part is computed once per broadcast; lines/annotations only when they changed.
+  publicRoom(room, viewerMemberId = null, opts = {}) {
+    const onlineSet = opts.onlineSet || this.getOnlineMemberIds();
+    const includeLines = opts.lines !== false;
+    const includeAnn = opts.ann !== false;
     const hostOnline = onlineSet.has(room.hostMemberId);
     const participants = Object.values(room.participants).map(p => ({
       memberId: p.memberId,
@@ -409,19 +585,10 @@ export class MahosRoom extends DurableObject {
       return p ? { memberId: p.memberId, name: p.name, role: p.role, ready: !!p.ready, online: onlineSet.has(p.memberId) } : null;
     };
 
-    const meRaw = viewerMemberId ? room.participants[viewerMemberId] : null;
-    const me = meRaw ? {
-      memberId: meRaw.memberId,
-      name: meRaw.name,
-      role: meRaw.role,
-      seat: meRaw.seat || null,
-      ready: !!meRaw.ready,
-      isHost: meRaw.memberId === room.hostMemberId
-    } : null;
-
-    return {
+    const out = {
       code: room.code,
       version: room.version,
+      appVersion: Core.APP_VERSION,
       serverNow: Date.now(),
       mode: room.mode,
       goal: room.goal,
@@ -432,88 +599,129 @@ export class MahosRoom extends DurableObject {
       sessionStarted: !!room.sessionStarted,
       board: room.board,
       turn: room.turn,
-      lines: room.lines,
+      linesRev: room.linesRev || 1,
+      annRev: room.annRev || 1,
       activeLineId: room.activeLineId,
       pointer: room.pointer,
       lastMove: room.lastMove,
       status: room.status,
       result: room.result,
-      annotationSets: room.annotationSets || {},
       coachMode: room.coachMode,
       decision: room.decision,
       clock: room.clock,
       seats: { red: seatPack(room.seats.red), black: seatPack(room.seats.black) },
       seatLabels: room.seatLabels || { red: "", black: "" },
       hostOnline,
-      hostOfflineSince: hostOnline ? 0 : (room.hostOfflineSince || 0),
+      hostOfflineSince: hostOnline ? 0 : (room.hostOfflineSince || room.createdAt || 0),
       participants,
       observerCount: participants.filter(p => !p.seat && p.role === "observer").length,
       memberCount: participants.length,
-      me
+      me: this.meFor(room, viewerMemberId)
     };
+    if (opts.legacy) out.lines = room.lines; // v5.5 clients need full moves (beforeBoard) in every state
+    else if (includeLines) out.lines = Core.compactLines(room.lines); // beforeBoard rebuilt client-side
+    if (opts.legacy) out.annotationSets = room.annotationSets || {};
+    if (includeAnn && !opts.legacy) out.annotationSets = room.annotationSets || {};
+    return out;
+  }
+
+  sendJson(ws, obj) {
+    try { ws.send(JSON.stringify(obj)); } catch (_) {}
+  }
+
+  sendFullState(ws, room, memberId, extra = {}) {
+    let legacy = false;
+    try { legacy = !!(ws.deserializeAttachment() || {}).legacy; } catch (_) {}
+    this.sendJson(ws, { type: "state", room: this.publicRoom(room, memberId, { legacy }), ...extra });
   }
 
   broadcast(payloadObj, excludeWs = null) {
     const raw = JSON.stringify(payloadObj);
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const { ws } of this.socketsInfo().authed) {
       if (ws === excludeWs) continue;
       try { ws.send(raw); } catch (_) {}
     }
   }
 
-  broadcastState(room, extra = {}) {
-    for (const ws of this.ctx.getWebSockets()) {
+  broadcastState(room, extra = {}, changed = { lines: true, ann: true }) {
+    const authed = this.socketsInfo().authed.filter(x => x.ws !== changed.excludeWs);
+    if (!authed.length) return;
+    const onlineSet = new Set(authed.map(x => x.att.memberId));
+    const base = this.publicRoom(room, null, { onlineSet, lines: changed.lines !== false, ann: changed.ann !== false });
+    delete base.me;
+    const roomJson = JSON.stringify(base);
+    const extraJson = JSON.stringify(extra);
+    const extraTail = extraJson === "{}" ? "" : "," + extraJson.slice(1, -1);
+    for (const { ws, att } of authed) {
+      if (att.legacy) {
+        // Tabs still running v5.5 (opened before the deploy) keep receiving the old full format
+        try { ws.send(JSON.stringify({ type: "state", room: this.publicRoom(room, att.memberId, { onlineSet, legacy: true }), ...extra })); } catch (_) {}
+        continue;
+      }
+      const me = JSON.stringify(this.meFor(room, att.memberId));
       try {
-        const att = ws.deserializeAttachment() || {};
-        ws.send(JSON.stringify({
-          type: "state",
-          room: this.publicRoom(room, att.memberId),
-          ...extra
-        }));
+        ws.send(`{"type":"state","room":${roomJson.slice(0, -1)},"me":${me}}${extraTail}}`);
       } catch (_) {}
     }
   }
 
-  sanitizeIncomingLines(rawLines, fallbackBoard, fallbackTurn) {
-    if (!rawLines || typeof rawLines !== "object" || !rawLines.main) {
-      return { main: Core.newLine("main", "แนวหลัก", fallbackBoard, fallbackTurn) };
-    }
-    const clean = {};
-    let count = 0;
-    for (const [id, line] of Object.entries(rawLines)) {
-      if (count >= MAX_LINES && id !== "main") break;
-      if (!line || typeof line !== "object") continue;
-      const safeId = id === "main" ? "main" : String(id).slice(0, 40);
-      clean[safeId] = {
-        id: safeId,
-        name: String(line.name || safeId).slice(0, 80),
-        parentLineId: line.parentLineId ? String(line.parentLineId).slice(0, 40) : null,
-        parentPointer: Number.isInteger(line.parentPointer) ? line.parentPointer : -1,
-        basePly: Number(line.basePly) || 0,
-        baseBoard: Core.cleanBoard(line.baseBoard),
-        baseTurn: line.baseTurn === "black" ? "black" : "red",
-        moves: Array.isArray(line.moves) ? line.moves.slice(0, MAX_MOVES_PER_LINE) : []
-      };
-      count++;
-    }
-    if (!clean.main) clean.main = Core.newLine("main", "แนวหลัก", fallbackBoard, fallbackTurn);
-    return clean;
-  }
-
-  sanitizeIncomingAnnotationSets(rawSets) {
+  // Remap + sanitize annotation sets against a rebuilt line tree (H1)
+  sanitizeIncomingAnnotationSets(rawSets, idMap = null, lines = null) {
     const out = {};
     if (!rawSets || typeof rawSets !== "object") return out;
     let count = 0;
     for (const [k, items] of Object.entries(rawSets)) {
       if (count >= MAX_ANN_NODES) break;
-      const safeKey = String(k).slice(0, 80);
+      let key = Core.safeAnnKey(k);
+      if (!key && idMap) {
+        const at = String(k).lastIndexOf("@");
+        if (at > 0 && idMap[k.slice(0, at)]) key = Core.safeAnnKey(idMap[k.slice(0, at)] + k.slice(at));
+      } else if (key && idMap) {
+        const [lid, ptr] = key.split("@");
+        key = idMap[lid] ? Core.safeAnnKey(idMap[lid] + "@" + ptr) : "";
+      }
+      if (!key) continue;
+      if (lines && !Core.hasLine(lines, key.split("@")[0])) continue;
       const cleaned = Core.sanitizeAnnotations(items, MAX_ANN_ITEMS);
       if (cleaned.length) {
-        out[safeKey] = cleaned;
+        out[key] = cleaned;
         count++;
       }
     }
     return out;
+  }
+
+  // Build lines + position from untrusted input (create / reset_board / load_txt). M1/M7/H1/L6.
+  buildPosition(rawLines, board, turn, activeLineId, pointer, defaultToEnd = false) {
+    const initBoard = Core.validBoard(board) ? board.slice() : Core.initialBoard();
+    const initTurn = turn === "black" ? "black" : "red";
+    const { lines, idMap } = Core.rebuildLinesFromInput(rawLines && typeof rawLines === "object" && rawLines.main ? rawLines : null, {
+      maxLines: MAX_LINES,
+      maxMoves: MAX_MOVES_PER_LINE,
+      fallbackBoard: initBoard,
+      fallbackTurn: initTurn
+    });
+    const lid = typeof activeLineId === "string" && idMap[activeLineId] ? idMap[activeLineId] : "main";
+    const line = lines[lid];
+    const ptr = Number.isInteger(pointer)
+      ? Math.max(-1, Math.min(line.moves.length - 1, pointer))
+      : (defaultToEnd ? line.moves.length - 1 : -1);
+    return { lines, idMap, activeLineId: lid, pointer: ptr, ...stateAt(line, ptr) };
+  }
+
+  pruneOfflineObservers(room, now) {
+    const online = this.getOnlineMemberIds();
+    const removable = Object.values(room.participants)
+      .filter(p => p.memberId !== room.hostMemberId && !p.seat && p.role === "observer" && !online.has(p.memberId) &&
+        now - (p.lastSeenAt || p.joinedAt || 0) >= OBSERVER_PRUNE_MS)
+      .sort((a, b) => (a.lastSeenAt || a.joinedAt || 0) - (b.lastSeenAt || b.joinedAt || 0));
+    let removed = 0;
+    for (const p of removable) {
+      if (Object.keys(room.participants).length < MAX_PARTICIPANTS) break;
+      delete room.participants[p.memberId];
+      removed++;
+    }
+    return removed;
   }
 
   // ---------------- HTTP & WEBSOCKET HANDLERS ----------------
@@ -522,19 +730,14 @@ export class MahosRoom extends DurableObject {
 
     // 1. Create room
     if (url.pathname === "/create" && request.method === "POST") {
-      const body = await request.json();
+      let body = {};
+      try { body = (await request.json()) || {}; } catch (_) {}
       const code = normalizeCode(body.code);
       const now = Date.now();
       const memberId = "M-" + crypto.randomUUID().slice(0, 10);
       const token = crypto.randomUUID();
       const mode = body.mode === "match" ? "match" : "practice";
-      const initBoard = Core.validBoard(body.board) ? body.board.slice() : Core.initialBoard();
-      const initTurn = body.turn === "black" ? "black" : "red";
-      const lines = this.sanitizeIncomingLines(body.lines, initBoard, initTurn);
-      const activeLineId = lines[body.activeLineId] ? body.activeLineId : "main";
-      const pointer = Number.isInteger(body.pointer)
-        ? Math.max(-1, Math.min(lines[activeLineId].moves.length - 1, body.pointer))
-        : -1;
+      const pos = this.buildPosition(body.lines, body.board, body.turn, body.activeLineId, body.pointer, false);
 
       const host = {
         memberId,
@@ -543,7 +746,8 @@ export class MahosRoom extends DurableObject {
         role: "host",
         seat: body.hostSeat === null ? null : "red",
         ready: mode !== "match",
-        joinedAt: now
+        joinedAt: now,
+        lastSeenAt: now
       };
 
       const clock = this.defaultClock(body.clock || (mode === "match" ? { type: "perMove", baseSec: 120, incSec: 0 } : { type: "none", baseSec: 0 }));
@@ -559,8 +763,10 @@ export class MahosRoom extends DurableObject {
         updatedAt: now,
         lastActivityAt: now,
         version: 1,
+        linesRev: 1,
+        annRev: 1,
         hostMemberId: memberId,
-        hostOfflineSince: 0,
+        hostOfflineSince: now, // L1: Host has not connected yet; cleared when the Host's socket authenticates
         mode,
         goal: String(body.goal || "ฝึกอิสระ").slice(0, 80),
         title: String(body.title || "ห้องฝึกซ้อมออนไลน์").slice(0, 120),
@@ -568,16 +774,16 @@ export class MahosRoom extends DurableObject {
         meetUrl: String(body.meetUrl || "").trim().slice(0, 300),
         joinPolicy: "choose",
         sessionStarted,
-        board: initBoard,
-        turn: initTurn,
-        lines,
-        activeLineId,
-        pointer,
-        lastMove: body.lastMove || null,
+        board: pos.board,
+        turn: pos.turn,
+        lines: pos.lines,
+        activeLineId: pos.activeLineId,
+        pointer: pos.pointer,
+        lastMove: pos.lastMove,
         status: "playing",
         result: "",
-        annotationSets: this.sanitizeIncomingAnnotationSets(body.annotationSets),
-        coachMode: { active: false, presenterId: null, lineId: activeLineId, pointer },
+        annotationSets: this.sanitizeIncomingAnnotationSets(body.annotationSets, pos.idMap, pos.lines),
+        coachMode: { active: false, presenterId: null, lineId: pos.activeLineId, pointer: pos.pointer },
         decision: { offer: null },
         clock,
         seats: { red: host.seat === "red" ? memberId : null, black: null },
@@ -595,7 +801,7 @@ export class MahosRoom extends DurableObject {
     if (url.pathname === "/lobby") {
       const room = await this.loadRoom();
       if (!room) return jsonResponse({ ok: false, message: "ไม่พบห้อง หรือรหัสห้องหมดอายุแล้ว" }, 404);
-      const pub = this.publicRoom(room);
+      const pub = this.publicRoom(room, null, { lines: false, ann: false });
       const host = room.participants[room.hostMemberId];
       return jsonResponse({
         ok: true,
@@ -620,11 +826,16 @@ export class MahosRoom extends DurableObject {
     if (url.pathname === "/join" && request.method === "POST") {
       const room = await this.loadRoom();
       if (!room) return jsonResponse({ ok: false, message: "ไม่พบห้อง หรือรหัสห้องหมดอายุแล้ว" }, 404);
+      const now = Date.now();
+      if (Object.keys(room.participants).length >= MAX_PARTICIPANTS) {
+        this.pruneOfflineObservers(room, now); // M4: free seats held by long-gone observers
+      }
       if (Object.keys(room.participants).length >= MAX_PARTICIPANTS) {
         return jsonResponse({ ok: false, message: `ห้องเต็มแล้ว (รองรับสูงสุด ${MAX_PARTICIPANTS} คน)` }, 403);
       }
 
-      const body = await request.json();
+      let body = {};
+      try { body = (await request.json()) || {}; } catch (_) {}
       const memberId = "M-" + crypto.randomUUID().slice(0, 10);
       const token = crypto.randomUUID();
       let desiredRole = body.desiredRole === "observer" ? "observer" : "player";
@@ -644,54 +855,88 @@ export class MahosRoom extends DurableObject {
         role: seat ? "player" : "observer",
         seat,
         ready: false,
-        joinedAt: Date.now()
+        joinedAt: now,
+        lastSeenAt: now
       };
       if (seat) room.seats[seat] = memberId;
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return jsonResponse({ ok: true, code: room.code, token, memberId, room: this.publicRoom(room, memberId) });
     }
 
-    // 4. WebSocket upgrade
+    // 4. WebSocket upgrade (authentication happens with the first message: { type: "auth", token })
     if (url.pathname === "/ws") {
       const room = await this.loadRoom();
       if (!room) return new Response("Room not found", { status: 404 });
-      const token = url.searchParams.get("token") || "";
-      const actor = this.findParticipantByToken(room, token);
-      if (!actor) return new Response("Unauthorized", { status: 401 });
+      const legacyToken = url.searchParams.get("token") || "";
+      if (legacyToken && !this.findParticipantByToken(room, legacyToken)) {
+        return new Response("Unauthorized", { status: 401 });
+      }
 
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ memberId: actor.memberId, token });
+      server.serializeAttachment({ memberId: null, at: Date.now() });
 
-      // Clear hostOfflineSince when Host reconnects
-      if (actor.memberId === room.hostMemberId && room.hostOfflineSince) {
-        room.hostOfflineSince = 0;
-        await this.saveRoom({ meta: true });
+      if (legacyToken) {
+        await this.authenticateSocket(server, legacyToken, true);
+      } else {
+        await this.scheduleNextAlarm(room); // closes the socket if it never authenticates
       }
-      await this.scheduleNextAlarm(room);
-
-      server.send(JSON.stringify({ type: "state", room: this.publicRoom(room, actor.memberId) }));
-      this.broadcastState(room);
       return new Response(null, { status: 101, webSocket: client });
     }
 
     return new Response("Not Found", { status: 404 });
   }
 
+  async authenticateSocket(ws, token, legacy = false) {
+    const room = await this.loadRoom();
+    if (!room) {
+      this.sendJson(ws, { type: "auth_fail", reason: "room_not_found" });
+      try { ws.close(4404, "Room not found"); } catch (_) {}
+      return false;
+    }
+    const actor = this.findParticipantByToken(room, token);
+    if (!actor) {
+      this.sendJson(ws, { type: "auth_fail", reason: "unauthorized" });
+      try { ws.close(4401, "Unauthorized"); } catch (_) {}
+      return false;
+    }
+    ws.serializeAttachment(legacy ? { memberId: actor.memberId, at: Date.now(), legacy: true } : { memberId: actor.memberId, at: Date.now() });
+    actor.lastSeenAt = Date.now();
+    if (actor.memberId === room.hostMemberId) room.hostOfflineSince = 0;
+    await this.saveRoom({ meta: true });
+    await this.scheduleNextAlarm(room);
+
+    this.sendJson(ws, { type: "auth_ok", memberId: actor.memberId });
+    this.sendFullState(ws, room, actor.memberId);
+    this.broadcastState(room, {}, { lines: false, ann: false, excludeWs: ws }); // presence update for the others
+    return true;
+  }
+
   async handleSocketDisconnect(ws) {
     this.wsRates.delete(ws);
+    let att = null;
+    try { att = ws.deserializeAttachment(); } catch (_) {}
     const room = await this.loadRoom();
     if (!room) return;
-    const onlineSet = this.getOnlineMemberIds();
+    // The closing socket may still be listed; count only the other sockets (same member may have 2 tabs)
+    const onlineSet = new Set(this.socketsInfo().authed.filter(x => x.ws !== ws).map(x => x.att.memberId));
+    let dirty = false;
+    if (att && att.memberId && room.participants[att.memberId]) {
+      room.participants[att.memberId].lastSeenAt = Date.now();
+      dirty = true;
+    }
     if (!onlineSet.has(room.hostMemberId) && !room.hostOfflineSince) {
       room.hostOfflineSince = Date.now();
-      await this.saveRoom({ meta: true });
+      dirty = true;
     }
-    this.broadcastState(room);
+    if (dirty) {
+      try { await this.saveRoom({ meta: true }); } catch (_) { this.room = null; }
+    }
+    if (this.room) this.broadcastState(room, {}, { lines: false, ann: false, excludeWs: ws });
   }
 
   async webSocketClose(ws) {
@@ -706,112 +951,160 @@ export class MahosRoom extends DurableObject {
   async webSocketMessage(ws, rawMessage) {
     const rawStr = typeof rawMessage === "string" ? rawMessage : new TextDecoder().decode(rawMessage);
     if (rawStr.length > MAX_WS_MSG_BYTES) {
-      ws.send(JSON.stringify({ type: "error", message: "ข้อความมีขนาดใหญ่เกินกำหนด" }));
+      this.sendJson(ws, { type: "error", message: "ข้อความมีขนาดใหญ่เกินกำหนด" });
       return;
     }
 
     let msg;
     try { msg = JSON.parse(rawStr); }
     catch (_) { return; }
+    if (!msg || typeof msg !== "object") return;
 
     // Fast ping for clock offset calibration
     if (msg.type === "ping") {
-      ws.send(JSON.stringify({ type: "pong", clientTime: msg.clientTime, serverNow: Date.now() }));
+      this.sendJson(ws, { type: "pong", clientTime: Number(msg.clientTime) || 0, serverNow: Date.now() });
       return;
     }
 
     const isEphemeral = msg.type === "ephemeral";
     if (!this.checkWsRate(ws, isEphemeral)) {
-      if (!isEphemeral) {
-        ws.send(JSON.stringify({ type: "error", message: "ส่งคำสั่งถี่เกินไป กรุณารอสักครู่" }));
-      }
+      if (!isEphemeral) this.sendJson(ws, { type: "error", message: "ส่งคำสั่งถี่เกินไป กรุณารอสักครู่" });
       return;
     }
 
     const att = ws.deserializeAttachment() || {};
+    // L3: authentication as the first message
+    if (!att.memberId) {
+      if (msg.type === "auth") {
+        await this.authenticateSocket(ws, String(msg.token || "").slice(0, 80));
+      } else {
+        try { ws.close(4401, "Unauthorized"); } catch (_) {}
+      }
+      return;
+    }
+    if (msg.type === "auth") return; // already authenticated
+
+    if (isEphemeral && rawStr.length > MAX_WS_EPHEMERAL_BYTES) return;
+    if (!isEphemeral && msg.type !== "load_txt" && rawStr.length > MAX_WS_CMD_BYTES) {
+      this.sendJson(ws, { type: "error", message: "ข้อความมีขนาดใหญ่เกินกำหนด" });
+      return;
+    }
+
+    try {
+      await this.handleCommand(ws, att, msg);
+    } catch (err) {
+      // M2: storage failure or unexpected error — drop the in-memory copy so it is reloaded from storage
+      this.room = null;
+      this.sendJson(ws, { type: "error", message: "บันทึกข้อมูลไม่สำเร็จ ระบบโหลดสถานะห้องล่าสุดให้แล้ว" });
+      try {
+        const fresh = await this.loadRoom();
+        if (fresh) this.sendFullState(ws, fresh, att.memberId, { lastEvent: "resync" });
+      } catch (_) {}
+    }
+  }
+
+  async handleCommand(ws, att, msg) {
     const room = await this.loadRoom();
     if (!room) {
-      ws.send(JSON.stringify({ type: "error", message: "ไม่พบข้อมูลห้อง" }));
+      this.sendJson(ws, { type: "error", message: "ไม่พบข้อมูลห้อง" });
       return;
     }
     const actor = room.participants[att.memberId];
     if (!actor) {
-      ws.send(JSON.stringify({ type: "error", message: "คุณไม่ได้อยู่ในห้องนี้แล้ว" }));
+      this.sendJson(ws, { type: "error", message: "คุณไม่ได้อยู่ในห้องนี้แล้ว" });
+      try { ws.close(4000, "Removed"); } catch (_) {}
       return;
     }
 
-    // 1) Ephemeral Real-Time Channel (60fps laser, live stroke, multi-capture hop — ZERO storage writes!)
-    if (isEphemeral) {
-      if ((msg.kind === "laser" || msg.kind === "stroke") && !this.isPrivileged(actor)) return;
-      this.broadcast({ type: "ephemeral", kind: msg.kind, by: actor.memberId, data: msg.data }, ws);
+    // 1) Ephemeral channel (laser, live stroke, multi-capture hop) — no storage writes
+    if (msg.type === "ephemeral") {
+      const kind = String(msg.kind || "");
+      if ((kind === "laser" || kind === "stroke") && !this.isPrivileged(actor)) return;
+      if (kind === "hop" && !this.canActorMoveNow(room, actor)) return; // M6
+      const clean = sanitizeEphemeral(kind, msg.data);
+      if (!clean.ok) return;
+      this.broadcast({ type: "ephemeral", kind, by: actor.memberId, data: clean.data }, ws);
       return;
     }
 
-    const sendErr = (message) => ws.send(JSON.stringify({ type: "error", message, version: room.version }));
+    const sendErr = (message) => this.sendJson(ws, { type: "error", message, version: room.version });
     const now = Date.now();
+
+    // Full state on request (client detected a missing lines/annotations update)
+    if (msg.type === "resync") {
+      this.sendFullState(ws, room, actor.memberId, { lastEvent: "resync" });
+      return;
+    }
 
     // 2) Move submission (Live or Coach Explore)
     if (msg.type === "move") {
       const mutationId = String(msg.mutationId || "").slice(0, 80);
+      // H4: on rejection send the authoritative state back so the client rolls back its optimistic move
+      const reject = (message) => {
+        this.sendJson(ws, { type: "error", message, version: room.version, mutationId, rejected: true });
+        this.sendFullState(ws, room, actor.memberId, { lastEvent: "rejected", mutationId });
+      };
       if (mutationId && room.recentMutationIds.includes(mutationId)) {
-        ws.send(JSON.stringify({ type: "ack", mutationId, version: room.version }));
+        // Duplicate (resent after reconnect, H5): confirm with the current state
+        this.sendJson(ws, { type: "ack", mutationId, version: room.version });
+        this.sendFullState(ws, room, actor.memberId, { lastEvent: "ack", mutationId });
         return;
       }
+      const path = Array.isArray(msg.path) ? msg.path : null;
 
       const inCoach = !!msg.inCoachMode;
       if (inCoach) {
-        if (!room.coachMode.active) return sendErr("ไม่ได้อยู่ในโหมดสอน");
-        if (!this.isPrivileged(actor)) return sendErr("เฉพาะ Host/Coach เท่านั้นที่เดินในโหมดสอนได้");
-        const lineId = room.coachMode.lineId || room.activeLineId;
+        if (!room.coachMode.active) return reject("ไม่ได้อยู่ในโหมดสอน");
+        if (!this.isPrivileged(actor)) return reject("เฉพาะ Host/Coach เท่านั้นที่เดินในโหมดสอนได้");
+        const lineId = Core.hasLine(room.lines, room.coachMode.lineId) ? room.coachMode.lineId
+          : (Core.hasLine(room.lines, room.activeLineId) ? room.activeLineId : "main");
         const ptr = Number.isInteger(room.coachMode.pointer) ? room.coachMode.pointer : room.pointer;
-        const targetLine = room.lines[lineId] || room.lines.main;
+        const targetLine = room.lines[lineId];
         if (targetLine.moves.length >= MAX_MOVES_PER_LINE && ptr >= targetLine.moves.length - 1) {
-          return sendErr("จำนวนตาเดินในสายนี้ครบตามขีดจำกัดแล้ว");
+          return reject("จำนวนตาเดินในสายนี้ครบตามขีดจำกัดแล้ว");
         }
         if (ptr < targetLine.moves.length - 1 && Object.keys(room.lines).length >= MAX_LINES) {
-          return sendErr(`สร้างแนวเดินย่อยได้สูงสุด ${MAX_LINES} สายต่อห้อง`);
+          return reject(`สร้างแนวเดินย่อยได้สูงสุด ${MAX_LINES} สายต่อห้อง`);
         }
-        const res = Core.applyMoveToLines(room.lines, lineId, ptr, msg.path);
-        if (!res.ok) return sendErr(res.message);
+        const res = Core.applyMoveToLines(room.lines, lineId, ptr, path);
+        if (!res.ok) return reject(res.message);
         room.coachMode.lineId = res.lineId;
         room.coachMode.pointer = res.pointer;
         room.version += 1;
+        room.linesRev = (room.linesRev || 1) + 1;
         if (mutationId) room.recentMutationIds = [...room.recentMutationIds.slice(-63), mutationId];
         await this.saveRoom({ meta: true, lineIds: [res.lineId] });
         await this.scheduleNextAlarm(room);
-        this.broadcastState(room, { lastEvent: "coach_move", mutationId, movePath: msg.path });
+        this.broadcastState(room, { lastEvent: "coach_move", mutationId, movePath: path }, { lines: true, ann: false });
         return;
       }
 
       // Live Mode Move
-      if (room.coachMode.active) return sendErr("กำลังอยู่ในโหมดสอน กรุณากลับสู่เกมจริงก่อนเดิน");
-      if (!room.sessionStarted) return sendErr("ยังไม่ได้เริ่มการแข่งขัน");
-      if (room.status === "finished") return sendErr("เกมจบแล้ว กรุณาเริ่มเกมใหม่");
+      if (room.coachMode.active) return reject("กำลังอยู่ในโหมดสอน กรุณากลับสู่เกมจริงก่อนเดิน");
+      if (!room.sessionStarted) return reject("ยังไม่ได้เริ่มการแข่งขัน");
+      if (room.status === "finished") return reject("เกมจบแล้ว กรุณาเริ่มเกมใหม่");
       if (this.syncClockBeforeChange(room, now)) {
         room.version += 1;
         await this.saveRoom({ meta: true });
         await this.scheduleNextAlarm(room);
-        this.broadcastState(room, { lastEvent: "clock_expired", result: room.result });
+        this.broadcastState(room, { lastEvent: "clock_expired", result: room.result, mutationId }, { lines: false, ann: false });
         return;
       }
 
-      const canMoveLive = this.isPrivileged(actor) && room.mode === "practice"
-        ? true
-        : (actor.seat && actor.seat === room.turn);
-      if (!canMoveLive) return sendErr("ยังไม่ถึงตาของคุณ หรือคุณไม่มีสิทธิ์เดินฝ่ายนี้");
+      if (!this.canActorMoveNow(room, actor)) return reject("ยังไม่ถึงตาของคุณ หรือคุณไม่มีสิทธิ์เดินฝ่ายนี้");
 
-      const liveLine = room.lines[room.activeLineId] || room.lines.main;
+      const liveLineId = Core.hasLine(room.lines, room.activeLineId) ? room.activeLineId : "main";
+      const liveLine = room.lines[liveLineId];
       if (liveLine.moves.length >= MAX_MOVES_PER_LINE && room.pointer >= liveLine.moves.length - 1) {
-        return sendErr("จำนวนตาเดินในเกมนี้ครบตามขีดจำกัดแล้ว");
+        return reject("จำนวนตาเดินในเกมนี้ครบตามขีดจำกัดแล้ว");
       }
       if (room.pointer < liveLine.moves.length - 1 && Object.keys(room.lines).length >= MAX_LINES) {
-        return sendErr(`สร้างแนวเดินย่อยได้สูงสุด ${MAX_LINES} สายต่อห้อง`);
+        return reject(`สร้างแนวเดินย่อยได้สูงสุด ${MAX_LINES} สายต่อห้อง`);
       }
 
-      const res = Core.applyMoveToLines(room.lines, room.activeLineId, room.pointer, msg.path);
-      if (!res.ok) return sendErr(res.message);
+      const res = Core.applyMoveToLines(room.lines, liveLineId, room.pointer, path);
+      if (!res.ok) return reject(res.message);
 
-      // Update clock after legal move
       if (room.clock.type === "perMove") {
         room.clock.redMs = room.clock.baseSec * 1000;
         room.clock.blackMs = room.clock.baseSec * 1000;
@@ -840,17 +1133,18 @@ export class MahosRoom extends DurableObject {
       }
 
       room.version += 1;
+      room.linesRev = (room.linesRev || 1) + 1;
       if (mutationId) room.recentMutationIds = [...room.recentMutationIds.slice(-63), mutationId];
       await this.saveRoom({ meta: true, lineIds: [res.lineId] });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room, { lastEvent: "move", mutationId, movePath: msg.path });
+      this.broadcastState(room, { lastEvent: "move", mutationId, movePath: path }, { lines: true, ann: false });
       return;
     }
 
-    // 3) Toggle 2-State Coach / Explore Mode
+    // 3) Toggle Coach / Explore Mode
     if (msg.type === "toggle_coach") {
       if (!this.isPrivileged(actor)) return sendErr("เฉพาะ Host/Coach เท่านั้น");
-      if (room.mode === "match" && room.status === "playing") return sendErr("ไม่อนุญาตเปิดโหมดสอนระหว่างการแข่งขัน");
+      if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตเปิดโหมดสอนระหว่างการแข่งขัน");
       const active = !!msg.active;
       if (active) {
         this.syncClockBeforeChange(room, now);
@@ -872,21 +1166,22 @@ export class MahosRoom extends DurableObject {
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return;
     }
 
     // 4) Navigate Timeline in Coach Mode
     if (msg.type === "coach_navigate") {
       if (!this.isPrivileged(actor) || !room.coachMode.active) return;
-      const lineId = room.lines[msg.lineId] ? msg.lineId : "main";
+      const lineId = Core.hasLine(room.lines, msg.lineId) ? msg.lineId : "main";
       const line = room.lines[lineId];
-      const ptr = Math.max(-1, Math.min(line.moves.length - 1, Number(msg.pointer)));
+      const p = Number(msg.pointer);
+      const ptr = Number.isFinite(p) ? Math.max(-1, Math.min(line.moves.length - 1, Math.floor(p))) : -1;
       room.coachMode.lineId = lineId;
       room.coachMode.pointer = ptr;
       room.version += 1;
       await this.saveRoom({ meta: true });
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return;
     }
 
@@ -894,40 +1189,37 @@ export class MahosRoom extends DurableObject {
     if (msg.type === "undo" || msg.type === "redo") {
       if (!this.isPrivileged(actor)) return sendErr("เฉพาะ Host/Coach เท่านั้น");
       if (room.mode === "match") return sendErr("โหมดจำลองการแข่งขันไม่อนุญาตให้ย้อนตา");
+      const delta = msg.type === "undo" ? -1 : 1;
       if (room.coachMode.active) {
-        const line = room.lines[room.coachMode.lineId] || room.lines.main;
-        const delta = msg.type === "undo" ? -1 : 1;
+        const line = Core.hasLine(room.lines, room.coachMode.lineId) ? room.lines[room.coachMode.lineId] : room.lines.main;
+        room.coachMode.lineId = line.id;
         room.coachMode.pointer = Math.max(-1, Math.min(line.moves.length - 1, room.coachMode.pointer + delta));
       } else {
-        const line = room.lines[room.activeLineId] || room.lines.main;
-        const delta = msg.type === "undo" ? -1 : 1;
+        const line = Core.hasLine(room.lines, room.activeLineId) ? room.lines[room.activeLineId] : room.lines.main;
         const nextPtr = Math.max(-1, Math.min(line.moves.length - 1, room.pointer + delta));
+        const st = stateAt(line, nextPtr);
+        room.activeLineId = line.id;
         room.pointer = nextPtr;
-        if (nextPtr < 0) {
-          room.board = line.baseBoard.slice();
-          room.turn = line.baseTurn;
-          room.lastMove = null;
-        } else {
-          const m = line.moves[nextPtr];
-          room.board = m.afterBoard.slice();
-          room.turn = m.turnAfter;
-          room.lastMove = { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] };
-        }
+        room.board = st.board;
+        room.turn = st.turn;
+        room.lastMove = st.lastMove;
         room.status = "playing";
         room.result = "";
         room.decision = { offer: null };
+        this.resumeClock(room, now, true); // L7: clock runs again after undo from a finished game
       }
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return;
     }
 
-    // 6) Annotations & Move Comment/Badge (Server-sanitized & pen-simplified!)
+    // 6) Annotations & Move Comment/Badge
     if (msg.type === "annotations_update") {
       if (!this.isPrivileged(actor)) return;
-      const key = String(msg.nodeKey || "main@-1").slice(0, 80);
+      const key = Core.safeAnnKey(msg.nodeKey || "main@-1");
+      if (!key || !Core.hasLine(room.lines, key.split("@")[0])) return sendErr("ตำแหน่งที่วาดไม่ถูกต้อง");
       room.annotationSets = room.annotationSets || {};
       const cleaned = Core.sanitizeAnnotations(msg.items, MAX_ANN_ITEMS);
       const deleteKeys = [];
@@ -942,22 +1234,24 @@ export class MahosRoom extends DurableObject {
         delete room.annotationSets[key];
       }
       room.version += 1;
+      room.annRev = (room.annRev || 1) + 1;
       await this.saveRoom({ meta: true, annKeys: [key], deleteKeys });
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: true });
       return;
     }
 
     if (msg.type === "move_meta") {
       if (!this.isPrivileged(actor)) return;
       const lineId = String(msg.lineId || "main");
-      const line = room.lines[lineId];
+      const line = Core.hasLine(room.lines, lineId) ? room.lines[lineId] : null;
       const ptr = Number(msg.pointer);
-      if (line && line.moves[ptr]) {
-        if (msg.comment !== undefined) line.moves[ptr].comment = String(msg.comment || "").slice(0, 300);
-        if (msg.badge !== undefined) line.moves[ptr].badge = ["★", "!", "?"].includes(msg.badge) ? msg.badge : "";
+      if (line && Number.isInteger(ptr) && line.moves[ptr]) {
+        if (msg.comment !== undefined) line.moves[ptr].comment = String(msg.comment || "").replace(/[\r\n]+/g, " ").slice(0, 300);
+        if (msg.badge !== undefined) line.moves[ptr].badge = BADGES.includes(msg.badge) ? msg.badge : "";
         room.version += 1;
+        room.linesRev = (room.linesRev || 1) + 1;
         await this.saveRoom({ meta: true, lineIds: [lineId] });
-        this.broadcastState(room);
+        this.broadcastState(room, {}, { lines: true, ann: false });
       }
       return;
     }
@@ -975,6 +1269,7 @@ export class MahosRoom extends DurableObject {
         room.decision = { offer: { byMemberId: actor.memberId, bySeat: actorSeat, byName: actor.name, at: now } };
       } else if (kind === "accept-draw") {
         if (!offer || offer.byMemberId === actor.memberId) return sendErr("ไม่มีคำขอเสมอจากอีกฝ่าย");
+        if (room.mode === "match" && offer.bySeat === actorSeat) return sendErr("ต้องให้ผู้เล่นอีกฝ่ายเป็นผู้ตอบรับ");
         room.decision = { offer: null };
         room.status = "finished";
         room.result = "เสมอโดยตกลงกัน";
@@ -987,9 +1282,11 @@ export class MahosRoom extends DurableObject {
         if (!offer || offer.byMemberId !== actor.memberId) return sendErr("ไม่มีคำขอเสมอของคุณ");
         room.decision = { offer: null };
       } else if (kind === "resign") {
+        // H3: only in practice mode may a Host/Coach record a resignation for either side
+        const canPickSide = this.isPrivileged(actor) && room.mode === "practice";
+        const resignSide = canPickSide && (msg.side === "red" || msg.side === "black") ? msg.side : actorSeat;
         room.decision = { offer: null };
         room.status = "finished";
-        const resignSide = (this.isPrivileged(actor) && (msg.side === "red" || msg.side === "black")) ? msg.side : actorSeat;
         const winSide = resignSide === "red" ? "ฝ่าย B" : "ฝ่าย A";
         room.result = `${winSide} ชนะ (${resignSide === "red" ? "ฝ่าย A" : "ฝ่าย B"} ยอมแพ้)`;
         room.clock.paused = true;
@@ -1001,51 +1298,58 @@ export class MahosRoom extends DurableObject {
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return;
     }
 
-    // 8) Reset / Setup Board / Load TXT (cleans up old line:* and ann:* keys cleanly!)
-    if (msg.type === "reset_board") {
+    // 8) Reset / Setup Board / Load TXT (server rebuilds the whole tree from move paths)
+    if (msg.type === "reset_board" || msg.type === "load_txt") {
       if (!this.isPrivileged(actor)) return sendErr("เฉพาะ Host/Coach เท่านั้นที่ตั้งกระดานใหม่ได้");
+      if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตตั้งกระดานใหม่ระหว่างการแข่งขัน"); // H3
+
+      let pos, annSets, title = msg.title, notes = msg.notes;
+      if (msg.type === "load_txt") {
+        // M1: client sends only the TXT text; the server parses and checks every move itself
+        const text = String(msg.text || "");
+        if (text.length > MAX_TXT_CHARS) return sendErr("ไฟล์ TXT ใหญ่เกินกำหนด");
+        let parsed;
+        try { parsed = Core.parseTrainingText(text); }
+        catch (e) { return sendErr("นำเข้าไม่สำเร็จ: " + String(e && e.message || e).slice(0, 200)); }
+        const lastPtr = parsed.lines.main.moves.length - 1;
+        pos = this.buildPosition(parsed.lines, null, null, "main", lastPtr, true);
+        annSets = this.sanitizeIncomingAnnotationSets(parsed.annotationSets, pos.idMap, pos.lines);
+        title = parsed.title;
+        notes = parsed.notes;
+      } else {
+        pos = this.buildPosition(msg.lines, msg.board, msg.turn, msg.activeLineId, msg.pointer, true);
+        annSets = this.sanitizeIncomingAnnotationSets(msg.annotationSets, pos.idMap, pos.lines);
+      }
+
       const oldLineIds = Object.keys(room.lines || {});
       const oldAnnKeys = Object.keys(room.annotationSets || {});
-
-      const board = Core.validBoard(msg.board) ? msg.board.slice() : Core.initialBoard();
-      const turn = msg.turn === "black" ? "black" : "red";
-      const lines = this.sanitizeIncomingLines(msg.lines, board, turn);
-      const activeLineId = lines[msg.activeLineId] ? msg.activeLineId : "main";
-      const targetLine = lines[activeLineId];
-      const pointer = Number.isInteger(msg.pointer)
-        ? Math.max(-1, Math.min(targetLine.moves.length - 1, msg.pointer))
-        : targetLine.moves.length - 1;
-
-      const newAnnSets = this.sanitizeIncomingAnnotationSets(msg.annotationSets);
       const deleteKeys = [
-        ...oldLineIds.filter(id => !lines[id]).map(id => "line:" + id),
-        ...oldAnnKeys.filter(k => !newAnnSets[k]).map(k => "ann:" + k)
+        ...oldLineIds.filter(id => !Core.hasLine(pos.lines, id)).map(id => "line:" + id),
+        ...oldAnnKeys.filter(k => !annSets[k]).map(k => "ann:" + k)
       ];
 
-      room.lines = lines;
-      room.activeLineId = activeLineId;
-      room.pointer = pointer;
-      if (pointer < 0) {
-        room.board = targetLine.baseBoard.slice();
-        room.turn = targetLine.baseTurn;
-        room.lastMove = null;
-      } else {
-        const m = targetLine.moves[pointer];
-        room.board = m.afterBoard.slice();
-        room.turn = m.turnAfter;
-        room.lastMove = { from: m.path[Math.max(0, m.path.length - 2)], to: m.path[m.path.length - 1] };
-      }
+      room.lines = pos.lines;
+      room.activeLineId = pos.activeLineId;
+      room.pointer = pos.pointer;
+      room.board = pos.board;
+      room.turn = pos.turn;
+      room.lastMove = pos.lastMove;
       room.status = "playing";
       room.result = "";
       room.decision = { offer: null };
-      room.coachMode = { active: false, presenterId: null, lineId: activeLineId, pointer };
-      room.annotationSets = newAnnSets;
-      if (msg.title) room.title = String(msg.title).slice(0, 120);
-      if (msg.notes !== undefined) room.notes = String(msg.notes).slice(0, 4000);
+      room.coachMode = { active: false, presenterId: null, lineId: pos.activeLineId, pointer: pos.pointer };
+      room.annotationSets = annSets;
+      if (title) room.title = String(title).slice(0, 120);
+      if (notes !== undefined) room.notes = String(notes || "").slice(0, 4000);
+      if (room.mode === "match") {
+        // A new match game needs both players to press "ready" again
+        room.sessionStarted = false;
+        for (const p of Object.values(room.participants)) p.ready = false;
+      }
       if (room.clock.type !== "none") {
         room.clock.redMs = room.clock.baseSec * 1000;
         room.clock.blackMs = room.clock.baseSec * 1000;
@@ -1053,15 +1357,17 @@ export class MahosRoom extends DurableObject {
         room.clock.runningSince = room.sessionStarted ? now : 0;
       }
       room.version += 1;
+      room.linesRev = (room.linesRev || 1) + 1;
+      room.annRev = (room.annRev || 1) + 1;
       await this.saveRoom({ all: true, deleteKeys });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room);
+      this.broadcastState(room, { lastEvent: msg.type === "load_txt" ? "txt_loaded" : "reset" }, { lines: true, ann: true });
       return;
     }
 
     // 8.5) Rename Player / Member
     if (msg.type === "rename") {
-      const newName = String(msg.name || "").trim().slice(0, 40);
+      const newName = this.cleanName(msg.name, "");
       if (!newName) return sendErr("กรุณากรอกชื่อผู้เล่น");
 
       if (msg.seat === "red" || msg.seat === "black") {
@@ -1080,8 +1386,8 @@ export class MahosRoom extends DurableObject {
           room.seatLabels[msg.seat] = newName;
         }
       } else {
-        const targetId = msg.targetMemberId || actor.memberId;
-        const target = room.participants[targetId];
+        const targetId = typeof msg.targetMemberId === "string" ? msg.targetMemberId : actor.memberId;
+        const target = Object.prototype.hasOwnProperty.call(room.participants, targetId) ? room.participants[targetId] : null;
         if (!target) return sendErr("ไม่พบสมาชิก");
         if (targetId !== actor.memberId && !this.isPrivileged(actor)) {
           return sendErr("คุณแก้ไขได้เฉพาะชื่อของตัวเองเท่านั้น");
@@ -1092,30 +1398,43 @@ export class MahosRoom extends DurableObject {
 
       room.version += 1;
       await this.saveRoom({ meta: true });
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return;
     }
 
     // 9) Room, Seat & Host Transfer Management
     if (msg.type === "seat_action") {
       const act = String(msg.action || "");
+      const getMember = (id) => (typeof id === "string" && Object.prototype.hasOwnProperty.call(room.participants, id)) ? room.participants[id] : null;
       if (act === "ready") {
         if (!actor.seat) return sendErr("ผู้ชมไม่ต้องกดพร้อม");
+        if (room.sessionStarted && room.mode === "match") return sendErr("การแข่งขันเริ่มแล้ว");
         actor.ready = !actor.ready;
       } else if (act === "start_match") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้นที่เริ่มการแข่งขันได้");
+        if (room.mode === "match") {
+          // L8: need two seated players who both pressed ready
+          const red = getMember(room.seats.red), black = getMember(room.seats.black);
+          if (!red || !black) return sendErr("ต้องมีผู้เล่นครบทั้งฝ่าย A และฝ่าย B ก่อนเริ่ม");
+          if (!red.ready || !black.ready) return sendErr("ผู้เล่นทั้งสองฝ่ายต้องกดพร้อมก่อนเริ่ม");
+        }
         room.sessionStarted = true;
         room.status = "playing";
         room.result = "";
         if (room.clock.type !== "none") {
+          room.clock.redMs = room.clock.baseSec * 1000;
+          room.clock.blackMs = room.clock.baseSec * 1000;
           room.clock.paused = false;
           room.clock.runningSince = now;
         }
       } else if (act === "set_meet") {
         if (!this.isPrivileged(actor)) return sendErr("เฉพาะ Host/Coach เท่านั้น");
-        room.meetUrl = String(msg.meetUrl || "").trim().slice(0, 300);
+        const meet = String(msg.meetUrl || "").trim().slice(0, 300);
+        if (meet && !/^https:\/\//i.test(meet)) return sendErr("ลิงก์ต้องขึ้นต้นด้วย https://");
+        room.meetUrl = meet;
       } else if (act === "set_clock") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้นที่ตั้งเวลาได้");
+        if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตเปลี่ยนเวลาระหว่างการแข่งขัน"); // H3
         room.clock = this.defaultClock(msg.clock || {});
         if (room.clock.type !== "none" && room.sessionStarted && room.status === "playing" && !room.coachMode.active) {
           room.clock.paused = false;
@@ -1126,6 +1445,7 @@ export class MahosRoom extends DurableObject {
         room.joinPolicy = msg.policy === "observer-only" ? "observer-only" : "choose";
       } else if (act === "swap_seats") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้น");
+        if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตสลับฝ่ายระหว่างการแข่งขัน"); // H3
         const rId = room.seats.red, bId = room.seats.black;
         room.seats.red = bId || null;
         room.seats.black = rId || null;
@@ -1138,7 +1458,8 @@ export class MahosRoom extends DurableObject {
         }
       } else if (act === "assign_seat") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้น");
-        const target = room.participants[msg.targetMemberId];
+        if (this.isMatchLive(room)) return sendErr("ไม่อนุญาตย้ายที่นั่งระหว่างการแข่งขัน"); // H3
+        const target = getMember(msg.targetMemberId);
         if (!target) return sendErr("ไม่พบสมาชิก");
         const seat = msg.seat === "red" || msg.seat === "black" ? msg.seat : null;
         if (target.seat && room.seats[target.seat] === target.memberId) room.seats[target.seat] = null;
@@ -1146,10 +1467,12 @@ export class MahosRoom extends DurableObject {
           const prev = room.participants[room.seats[seat]];
           if (prev) {
             prev.seat = null;
+            prev.ready = false;
             if (prev.role === "player") prev.role = "observer";
           }
         }
         target.seat = seat;
+        target.ready = room.mode !== "match";
         if (seat) {
           room.seats[seat] = target.memberId;
           if (target.role === "observer") target.role = "player";
@@ -1158,14 +1481,15 @@ export class MahosRoom extends DurableObject {
         }
       } else if (act === "set_role") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้น");
-        const target = room.participants[msg.targetMemberId];
+        const target = getMember(msg.targetMemberId);
         if (!target || target.memberId === room.hostMemberId) return sendErr("ไม่สามารถเปลี่ยน Role ของ Host ได้");
+        if (this.isMatchLive(room) && target.seat) return sendErr("ไม่อนุญาตเปลี่ยนผู้เล่นระหว่างการแข่งขัน");
         if (target.seat && room.seats[target.seat] === target.memberId) room.seats[target.seat] = null;
         target.seat = null;
         target.role = msg.role === "coach" ? "coach" : "observer";
       } else if (act === "transfer_host") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้นที่โอนสิทธิ์ Host ได้");
-        const target = room.participants[msg.targetMemberId];
+        const target = getMember(msg.targetMemberId);
         if (!target || target.memberId === actor.memberId) return sendErr("ไม่พบสมาชิกปลายทาง");
         actor.role = "coach"; // Previous host retains coaching rights
         target.role = "host";
@@ -1175,8 +1499,10 @@ export class MahosRoom extends DurableObject {
         if (actor.memberId === room.hostMemberId) return sendErr("คุณเป็น Host อยู่แล้ว");
         const onlineSet = this.getOnlineMemberIds();
         if (onlineSet.has(room.hostMemberId)) return sendErr("Host ยังออนไลน์อยู่ในห้อง");
-        if (!room.hostOfflineSince || now - room.hostOfflineSince < HOST_OFFLINE_CLAIM_MS) {
-          const waitSec = Math.ceil((HOST_OFFLINE_CLAIM_MS - (now - (room.hostOfflineSince || now))) / 1000);
+        // L1: a Host who never connected counts as offline since the room was created
+        const offlineSince = room.hostOfflineSince || room.createdAt || 0;
+        if (now - offlineSince < HOST_OFFLINE_CLAIM_MS) {
+          const waitSec = Math.ceil((HOST_OFFLINE_CLAIM_MS - (now - offlineSince)) / 1000);
           return sendErr(`รอ Host กลับมาอีก ${Math.max(1, waitSec)} วินาทีก่อนรับช่วงสิทธิ์`);
         }
         const onlineCoaches = Object.values(room.participants).filter(p => p.role === "coach" && onlineSet.has(p.memberId));
@@ -1193,12 +1519,11 @@ export class MahosRoom extends DurableObject {
         room.hostOfflineSince = 0;
       } else if (act === "remove_member") {
         if (actor.memberId !== room.hostMemberId) return sendErr("เฉพาะ Host เท่านั้น");
-        const target = room.participants[msg.targetMemberId];
+        const target = getMember(msg.targetMemberId);
         if (!target || target.memberId === room.hostMemberId) return sendErr("ไม่สามารถนำ Host ออกได้");
         if (target.seat && room.seats[target.seat] === target.memberId) room.seats[target.seat] = null;
         delete room.participants[target.memberId];
-        for (const sock of this.ctx.getWebSockets()) {
-          const a = sock.deserializeAttachment() || {};
+        for (const { ws: sock, att: a } of this.socketsInfo().authed) {
           if (a.memberId === target.memberId) { try { sock.close(4000, "Removed"); } catch (_) {} }
         }
       } else {
@@ -1207,7 +1532,7 @@ export class MahosRoom extends DurableObject {
       room.version += 1;
       await this.saveRoom({ meta: true });
       await this.scheduleNextAlarm(room);
-      this.broadcastState(room);
+      this.broadcastState(room, {}, { lines: false, ann: false });
       return;
     }
   }

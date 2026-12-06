@@ -1,11 +1,19 @@
-// NAKORN TRANG MAHOS — PWA Service Worker v5.5.1
-const CACHE_NAME = 'mahos-pwa-v5.5.1';
+// NAKORN TRANG MAHOS — PWA Service Worker (v5.6)
+// L11: the cache version comes from the registration URL (/sw.js?v=<Core.APP_VERSION>), so the
+//      app version lives in one place only (public/mahos-core.js → APP_VERSION).
+// L10: the page and its files are served from cache first and refreshed in the background
+//      (stale-while-revalidate), so the app opens instantly on slow school Wi-Fi. Page + JS always come
+//      from the same cache generation; a new deploy is picked up on the next open (the app shows a
+//      "new version" notice when the server reports a newer version). Without a cached copy the
+//      network is used, with a 3-second timeout for pages.
+// M9:  missing optional files (e.g. icon.svg) no longer break the offline install.
+const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
+const CACHE_NAME = 'mahos-pwa-' + VERSION;
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/manifest.json',
-  '/icon.svg',
   '/mahos-core.js',
   '/js/state.js',
   '/js/audio.js',
@@ -13,24 +21,76 @@ const CORE_ASSETS = [
   '/js/board.js',
   '/js/ws.js',
   '/js/modals.js',
-  '/js/app.js'
+  '/js/app.js',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png'
 ];
+const OPTIONAL_ASSETS = ['/icon.svg', '/icons/icon-192-maskable.png', '/icons/icon-512-maskable.png'];
+const NAV_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Fetch each file separately so one 404 does not abort the whole install
+    await Promise.all([...CORE_ASSETS, ...OPTIONAL_ASSETS].map(async (path) => {
+      try {
+        const res = await fetch(path, { cache: 'reload' });
+        if (res.ok) await cache.put(path === '/' ? '/index.html' : path, res);
+      } catch (_) {}
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter(k => k.startsWith('mahos-pwa-') && k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+function cacheKeyFor(url) {
+  return url.pathname === '/' ? '/index.html' : url.pathname;
+}
+
+async function putIfOk(cache, key, res) {
+  if (res && res.status === 200 && res.type === 'basic') {
+    try { await cache.put(key, res.clone()); } catch (_) {}
+  }
+  return res;
+}
+
+async function staleWhileRevalidate(event, url) {
+  const cache = await caches.open(CACHE_NAME);
+  const key = cacheKeyFor(url);
+  const cached = await cache.match(key);
+  const network = fetch(event.request).then(res => putIfOk(cache, key, res)).catch(() => null);
+  if (cached) {
+    event.waitUntil(network);
+    return cached;
+  }
+  const res = await network;
+  return res || new Response('Offline', { status: 503 });
+}
+
+async function networkFirstWithTimeout(event, url) {
+  const cache = await caches.open(CACHE_NAME);
+  const key = cacheKeyFor(url);
+  const network = fetch(event.request).then(res => putIfOk(cache, key, res));
+  const timeout = new Promise(resolve => setTimeout(() => resolve(null), NAV_TIMEOUT_MS));
+  try {
+    const res = await Promise.race([network, timeout]);
+    if (res) return res;
+  } catch (_) {}
+  const cached = await cache.match(key) || await cache.match('/index.html');
+  if (cached) {
+    event.waitUntil(network.catch(() => {}));
+    return cached;
+  }
+  try { return await network; } catch (_) { return new Response('Offline', { status: 503 }); }
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -39,22 +99,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) return;
 
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const copy = res.clone();
-          const cacheKey = url.pathname === '/' ? '/index.html' : url.pathname;
-          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(async () => {
-        const cacheKey = url.pathname === '/' ? '/index.html' : url.pathname;
-        const cached = await caches.match(cacheKey) || await caches.match(req);
-        if (cached) return cached;
-        if (req.mode === 'navigate') return caches.match('/index.html');
-        return new Response('Offline', { status: 503 });
-      })
-  );
+  const isPage = req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const hit = await cache.match(cacheKeyFor(url));
+    if (hit) return staleWhileRevalidate(event, url);
+    return isPage ? networkFirstWithTimeout(event, url) : staleWhileRevalidate(event, url);
+  })());
 });

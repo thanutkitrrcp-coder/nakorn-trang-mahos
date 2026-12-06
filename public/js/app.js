@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.5.0)
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.0)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
@@ -13,7 +13,7 @@ import {
   pushAnnotations, bindBoardPointer, bindAnnotationPointer
 } from './board.js';
 import {
-  wsSend, connectRoomWS, disconnectRoomWS, createOnlineRoom,
+  wsSend, sendMove, connectRoomWS, disconnectRoomWS, createOnlineRoom,
   joinOnlineRoom, resumeSavedRoom, loadSavedSession, clearSavedSession
 } from './ws.js';
 import {
@@ -71,8 +71,14 @@ export function renderAll(opts = {}) {
   document.body.classList.toggle('coach-drawing', app.coachMode.active && priv && app.coachTool !== 'move');
 
   // Top status pills
-  $('#roomPill').className = 'status-pill ' + (online ? 'live' : 'offline');
-  $('#roomPillText').textContent = online ? `ห้อง ${app.room.code}` : 'ฝึกออฟไลน์';
+  // H5: show clearly when the room connection is down (moves are queued until it is back)
+  const linkUp = !online || app.room.connected;
+  const queued = app.room.pendingMoves.length;
+  $('#roomPill').className = 'status-pill ' + (online && linkUp ? 'live' : 'offline');
+  $('#roomPillText').textContent = !online
+    ? 'ฝึกออฟไลน์'
+    : (linkUp ? `ห้อง ${app.room.code}` : `กำลังเชื่อมต่อ…${queued ? ` (ค้าง ${queued} ตา)` : ''}`);
+  document.body.classList.toggle('ws-reconnecting', online && !linkUp);
   $('#statePill').className = 'status-pill ' + (app.coachMode.active ? 'coach' : 'live');
   const compactTop = window.innerWidth <= 480;
   $('#statePillText').textContent = app.setupMode
@@ -87,7 +93,7 @@ export function renderAll(opts = {}) {
   $('#membersBtn').classList.toggle('hidden', !online);
   $('#memberCountTop').textContent = app.room.participants.length || 1;
   $('#meetBtn').classList.toggle('hidden', !online || (!app.room.meetUrl && !priv));
-  $('#setupTopBtn').classList.toggle('hidden', !priv || (app.mode === 'match' && app.status === 'playing'));
+  $('#setupTopBtn').classList.toggle('hidden', !priv || (app.mode === 'match' && app.status === 'playing' && app.room.sessionStarted));
 
   const showCoach = priv && !(app.mode === 'match' && app.status === 'playing');
   $('#coachToggleBtn').classList.toggle('hidden', !showCoach);
@@ -156,7 +162,7 @@ export function renderAll(opts = {}) {
     $('#readyMatchBtn').classList.toggle('hidden', !app.room.me?.seat);
     $('#readyMatchBtn').textContent = app.room.me?.ready ? '✓ พร้อมแล้ว' : '○ กดพร้อม';
     $('#startMatchBtn').classList.toggle('hidden', !isHost());
-    $('#startMatchBtn').disabled = !both;
+    $('#startMatchBtn').disabled = !both; // server enforces the same rule (L8)
   }
 
   // Host Offline / Takeover Banner
@@ -191,7 +197,8 @@ export function renderAll(opts = {}) {
 
   // Game Decision Buttons (3 separate buttons)
   const canDecide = !app.setupMode && app.status === 'playing' && (!online || (app.room.sessionStarted && (!!app.room.me?.seat || (priv && app.mode === 'practice'))));
-  ['#deskNewGameBtn', '#mobNewGameBtn'].forEach(s => $(s).disabled = !priv);
+  const matchLive = online && app.mode === 'match' && app.room.sessionStarted && app.status === 'playing';
+  ['#deskNewGameBtn', '#mobNewGameBtn'].forEach(s => $(s).disabled = !priv || matchLive);
   ['#deskDrawBtn', '#mobDrawBtn'].forEach(s => $(s).disabled = !canDecide || !!offer);
   ['#deskResignBtn', '#mobResignBtn'].forEach(s => $(s).disabled = !canDecide);
   ['#undoBtn', '#mobUndoBtn'].forEach(s => $(s).disabled = !priv || app.mode === 'match' || (vs.pointer < 0 && !app.pendingCapture));
@@ -209,7 +216,7 @@ export function renderHistory() {
 
   const tabs = $('#lineTabs');
   tabs.innerHTML = Object.values(app.lines).map(l =>
-    `<button class="line-tab ${l.id === curLineId ? 'active' : ''}" data-lid="${l.id}">${l.id === 'main' ? '● ' : '⑂ '}${escapeHtml(l.name)} (${l.moves.length})</button>`
+    `<button class="line-tab ${l.id === curLineId ? 'active' : ''}" data-lid="${escapeHtml(l.id)}">${l.id === 'main' ? '● ' : '⑂ '}${escapeHtml(l.name)} (${l.moves.length})</button>`
   ).join('');
   $$('#lineTabs .line-tab').forEach(b => b.onclick = () => selectLine(b.dataset.lid));
 
@@ -478,7 +485,8 @@ async function triggerPwaInstall() {
 
 function setupPWA() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    // L11: the service worker reads its cache version from this query string (single source: Core.APP_VERSION)
+    navigator.serviceWorker.register('/sw.js?v=' + encodeURIComponent(Core.APP_VERSION)).catch(() => {});
   }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -503,6 +511,7 @@ hooks.toggleSetupMode = toggleSetupMode;
 hooks.openInviteModal = openInviteModal;
 hooks.triggerPwaInstall = triggerPwaInstall;
 hooks.wsSend = wsSend;
+hooks.sendMove = sendMove;
 
 function bindEvents() {
   // Hub events
@@ -561,7 +570,7 @@ function bindEvents() {
   $('#inviteBtn').onclick = openInviteModal;
   $('#membersBtn').onclick = openMembersModal;
   $('#meetBtn').onclick = () => {
-    if (app.room.meetUrl) window.open(app.room.meetUrl, '_blank');
+    if (app.room.meetUrl && /^https:\/\//i.test(app.room.meetUrl)) window.open(app.room.meetUrl, '_blank', 'noopener');
     else openInviteModal();
   };
   $('#setupTopBtn').onclick = toggleSetupMode;
@@ -748,6 +757,7 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && app.room.online) {
       if (!app.room.ws || app.room.ws.readyState !== WebSocket.OPEN) {
+        app.room.reconnectAttempts = 0;
         connectRoomWS();
       } else {
         wsSend({ type: 'ping', clientTime: Date.now() });
@@ -766,6 +776,11 @@ async function boot() {
     $('#hubNameInput').value = savedLocalName;
     app.playerA = savedLocalName;
   }
+
+  // L11: version labels come from Core.APP_VERSION
+  const shortVer = 'v' + Core.APP_VERSION.split('.').slice(0, 2).join('.');
+  document.querySelectorAll('.ver-tag, .hero-edition span').forEach(el => { el.textContent = `${shortVer} นีโออารีน่า`; });
+  document.title = `นครตรัง หมากฮอส ${shortVer} นีโออารีน่า`;
 
   buildBoardGrid();
   applyThemeAndPalette();

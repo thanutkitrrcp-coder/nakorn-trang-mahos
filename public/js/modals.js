@@ -79,9 +79,9 @@ export function openMatchCreateModal() {
 }
 
 export function openInviteModal() {
-  const link = `${location.origin}/?room=${app.room.code}`;
+  const link = `${location.origin}/?room=${encodeURIComponent(app.room.code)}`;
   openModal(`
-    <div class="modal-head"><h3>⌁ เชิญสมาชิกเข้าห้อง ${app.room.code}</h3><button class="btn btn-sm close-modal">×</button></div>
+    <div class="modal-head"><h3>⌁ เชิญสมาชิกเข้าห้อง ${escapeHtml(app.room.code)}</h3><button class="btn btn-sm close-modal">×</button></div>
     <p style="margin:0;font-size:13px;color:var(--text-2);">ส่งลิงก์หรือให้สแกน QR Code ด้านล่างเพื่อเข้าร่วมห้องทันที</p>
     <input class="input" readonly value="${escapeHtml(link)}">
     <div style="display:grid;place-items:center;padding:8px;background:#fff;border-radius:12px;width:fit-content;margin:0 auto;">
@@ -96,7 +96,7 @@ export function openInviteModal() {
       </label>
     ` : ''}
     <div class="modal-actions">
-      <button id="copyCodeBtn" class="btn">คัดลอกรหัส ${app.room.code}</button>
+      <button id="copyCodeBtn" class="btn">คัดลอกรหัส ${escapeHtml(app.room.code)}</button>
       <button id="copyLinkBtn" class="btn btn-primary">คัดลอกลิงก์เชิญ</button>
     </div>
   `);
@@ -104,7 +104,9 @@ export function openInviteModal() {
   $('#copyLinkBtn').onclick = () => { navigator.clipboard?.writeText(link); toast('คัดลอกลิงก์เชิญแล้ว', 'ok'); };
   if ($('#saveRoomMeetBtn')) {
     $('#saveRoomMeetBtn').onclick = () => {
-      wsSend({ type: 'seat_action', action: 'set_meet', meetUrl: $('#roomMeetInput').value.trim() });
+      const meet = $('#roomMeetInput').value.trim();
+      if (meet && !/^https:\/\//i.test(meet)) return toast('ลิงก์ต้องขึ้นต้นด้วย https://', 'err');
+      wsSend({ type: 'seat_action', action: 'set_meet', meetUrl: meet });
       toast('อัปเดตลิงก์ Google Meet ให้ทั้งห้องแล้ว', 'ok');
     };
   }
@@ -129,13 +131,13 @@ export function openMembersModal() {
         <div style="font-size:11px;color:var(--text-muted);">${badge}</div>
       </div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;">
-        ${canRename ? `<button class="btn btn-sm" data-mrename="${p.memberId}" data-mname="${escapeHtml(p.name)}">✎ แก้ชื่อ</button>` : ''}
-        ${host ? `<button class="btn btn-sm" data-mseat="red" data-mid="${p.memberId}">ฝ่าย A</button>
-        <button class="btn btn-sm" data-mseat="black" data-mid="${p.memberId}">ฝ่าย B</button>
-        ${p.isHost ? '' : `<button class="btn btn-sm" data-mrole="coach" data-mid="${p.memberId}">Coach</button>
-        <button class="btn btn-sm" data-mrole="observer" data-mid="${p.memberId}">ผู้ชม</button>
-        <button class="btn btn-sm btn-coach" data-mtransfer="${p.memberId}" data-mname="${escapeHtml(p.name)}" title="โอนสิทธิ์เจ้าของห้องให้คนนี้">👑 โอน Host</button>
-        <button class="btn btn-danger btn-sm" data-mkick="${p.memberId}">นำออก</button>`}` : ''}
+        ${canRename ? `<button class="btn btn-sm" data-mrename="${escapeHtml(p.memberId)}" data-mname="${escapeHtml(p.name)}">✎ แก้ชื่อ</button>` : ''}
+        ${host ? `<button class="btn btn-sm" data-mseat="red" data-mid="${escapeHtml(p.memberId)}">ฝ่าย A</button>
+        <button class="btn btn-sm" data-mseat="black" data-mid="${escapeHtml(p.memberId)}">ฝ่าย B</button>
+        ${p.isHost ? '' : `<button class="btn btn-sm" data-mrole="coach" data-mid="${escapeHtml(p.memberId)}">Coach</button>
+        <button class="btn btn-sm" data-mrole="observer" data-mid="${escapeHtml(p.memberId)}">ผู้ชม</button>
+        <button class="btn btn-sm btn-coach" data-mtransfer="${escapeHtml(p.memberId)}" data-mname="${escapeHtml(p.name)}" title="โอนสิทธิ์เจ้าของห้องให้คนนี้">👑 โอน Host</button>
+        <button class="btn btn-danger btn-sm" data-mkick="${escapeHtml(p.memberId)}">นำออก</button>`}` : ''}
       </div>
     </div>`;
   }).join('');
@@ -187,23 +189,25 @@ export function openMembersModal() {
   }
 }
 
-export function loadParsedSession(parsed) {
+const MAX_TXT_CHARS = 120 * 1024;
+
+export function loadParsedSession(parsed, rawText = null) {
   const main = parsed.lines.main;
   const lastPtr = main.moves.length - 1;
   const board = lastPtr >= 0 ? main.moves[lastPtr].afterBoard.slice() : main.baseBoard.slice();
   const turn = lastPtr >= 0 ? main.moves[lastPtr].turnAfter : main.baseTurn;
   if (app.room.online && isPrivileged()) {
-    wsSend({
-      type: 'reset_board',
-      board, turn,
-      lines: parsed.lines,
-      activeLineId: 'main',
-      pointer: lastPtr,
-      annotationSets: parsed.annotationSets || {},
-      title: parsed.title,
-      notes: parsed.notes
-    });
-    return;
+    // M1/M7: send only the TXT text; the server parses it and checks every move itself.
+    const text = rawText != null ? String(rawText) : Core.serializeTxtV2(parsed);
+    if (text.length > MAX_TXT_CHARS) {
+      toast('ไฟล์ TXT ใหญ่เกินไปสำหรับห้องออนไลน์ (สูงสุดประมาณ 120,000 ตัวอักษร)', 'err');
+      return false;
+    }
+    if (!wsSend({ type: 'load_txt', text })) {
+      toast('ยังไม่ได้เชื่อมต่อห้อง กรุณารอสักครู่แล้วลองใหม่', 'err');
+      return false;
+    }
+    return true;
   }
   app.title = parsed.title;
   app.playerA = parsed.playerA;
@@ -224,6 +228,7 @@ export function loadParsedSession(parsed) {
   app.annotationSets = parsed.annotationSets || {};
   app.coachMode = { active: false, lineId: 'main', pointer: lastPtr };
   hooks.renderAll();
+  return true;
 }
 
 export function openTxtModal(initialTab = 'export') {
@@ -298,8 +303,9 @@ export function openTxtModal(initialTab = 'export') {
   };
   $('#importGoBtn').onclick = () => {
     try {
-      const parsed = Core.parseTrainingText($('#txtInBox').value);
-      loadParsedSession(parsed);
+      const raw = $('#txtInBox').value;
+      const parsed = Core.parseTrainingText(raw);
+      if (!loadParsedSession(parsed, raw)) return;
       closeModal();
       hooks.enterWorkspace();
       toast(`นำเข้าบันทึกเกม (${parsed.format}) เรียบร้อย`, 'ok');

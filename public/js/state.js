@@ -1,5 +1,5 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Shared State, Constants & UI Helpers (v5.5.0)
+// NAKORN TRANG MAHOS — Shared State, Constants & UI Helpers (v5.6.0)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 
@@ -28,7 +28,8 @@ export const hooks = {
   toggleSetupMode: () => {},
   openInviteModal: () => {},
   triggerPwaInstall: () => {},
-  wsSend: () => {}
+  wsSend: () => {},
+  sendMove: () => {}
 };
 
 export const sqNodes = Array(64).fill(null);
@@ -103,7 +104,13 @@ export const app = {
     sessionStarted: true,
     decision: { offer: null },
     clock: { type: 'none', baseSec: 0, incSec: 0, redMs: 0, blackMs: 0, runningSince: 0, paused: true },
-    myMutations: new Set()
+    myMutations: new Set(),
+    // v5.6 connection state (H5 / L2 / L9)
+    connected: false,          // WebSocket open AND authenticated
+    reconnectAttempts: 0,
+    pendingMoves: [],          // moves not yet confirmed by the server: { mutationId, msg, at }
+    linesRev: 0,
+    annRev: 0
   }
 };
 
@@ -113,6 +120,13 @@ export function toast(msg, kind = '') {
   el.textContent = msg;
   $('#toastRoot')?.appendChild(el);
   setTimeout(() => el.remove(), 3200);
+}
+
+export function newClientId(prefix = 'M_') {
+  try {
+    if (crypto && crypto.randomUUID) return prefix + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  } catch (_) {}
+  return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
 }
 
 export function escapeHtml(s) {
