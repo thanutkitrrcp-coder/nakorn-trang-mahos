@@ -29,7 +29,8 @@ export const hooks = {
   openInviteModal: () => {},
   triggerPwaInstall: () => {},
   wsSend: () => {},
-  sendMove: () => {}
+  sendMove: () => {},
+  gameControls: () => ({})
 };
 
 export const sqNodes = Array(64).fill(null);
@@ -41,7 +42,8 @@ export const app = {
   palette: localStorage.getItem('ntmto_v55_palette') || 'neo',
   soundOn: localStorage.getItem('ntmto_sound') !== 'off',
   volume: (() => { const v = parseFloat(localStorage.getItem('ntmto_volume')); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8; })(),
-  moveHints: false,
+  // v5.6.3: move hints on by default for practice (new students); the choice is remembered. Match mode always hides them.
+  moveHints: localStorage.getItem('ntmto_hints') !== 'off',
   matchFocus: false,
   flipped: false,
   manualFlip: false,
@@ -114,6 +116,16 @@ export const app = {
     annRev: 0
   }
 };
+
+// v5.6.3: inline line icon from the sprite in index.html (works offline, takes the text colour)
+export function ico(name, cls = '') {
+  return `<svg class="ico${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
+export function setMoveHints(on) {
+  app.moveHints = !!on;
+  localStorage.setItem('ntmto_hints', app.moveHints ? 'on' : 'off');
+}
 
 export function toast(msg, kind = '') {
   const el = document.createElement('div');
@@ -254,10 +266,12 @@ export function applyThemeAndPalette() {
   st.setProperty('--piece-b-base', pal.bB);
   st.setProperty('--piece-b-dark', pal.bD);
   if ($('#hubThemeBtn')) $('#hubThemeBtn').textContent = app.theme === 'daylight' ? '🌙 ธีมมืด' : '☀ ธีมสว่าง';
-  if ($('#themeTopBtn')) $('#themeTopBtn').textContent = app.theme === 'daylight' ? '🌙' : '☀';
+  if ($('#themeTopBtn')) $('#themeTopBtn').innerHTML = ico(app.theme === 'daylight' ? 'moon' : 'sun');
   if ($('#hubSoundBtn')) $('#hubSoundBtn').textContent = app.soundOn ? '🔊 เสียงเปิด' : '🔇 เสียงปิด';
-  if ($('#soundTopBtn')) $('#soundTopBtn').textContent = app.soundOn ? '🔊' : '🔇';
-  if ($('#paletteSelect')) $('#paletteSelect').value = app.palette;
+  if ($('#soundTopBtn')) {
+    $('#soundTopBtn').innerHTML = ico(app.soundOn ? 'sound' : 'sound-off');
+    $('#soundTopBtn').dataset.tip = app.soundOn ? 'เสียงเปิด (แตะเพื่อปิด)' : 'เสียงปิด (แตะเพื่อเปิด)';
+  }
   if ($('#railHintsBtn')) $('#railHintsBtn').classList.toggle('active', !!app.moveHints);
   if ($('#railFocusBtn')) $('#railFocusBtn').classList.toggle('active', !!app.matchFocus);
   const metaTheme = document.querySelector('meta[name="theme-color"]');

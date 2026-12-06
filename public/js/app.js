@@ -1,13 +1,13 @@
 // ============================================================================
-// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.2)
+// NAKORN TRANG MAHOS — Main App Controller, History, Clocks & PWA Boot (v5.6.3)
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
   app, hooks, $, $$, NAME_KEY, toast, escapeHtml,
   isHost, isPrivileged, getSeatDisplayName, canEditSeatName,
-  viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette
+  viewLineId, viewPointer, viewState, nodeKey, applyThemeAndPalette, ico, setMoveHints
 } from './state.js';
-import { playWoodSound, playSound } from './audio.js';
+import { playWoodSound, playSound, haptic } from './audio.js';
 import {
   buildBoardGrid, updateBoardSize, renderBoard, renderAnnotations,
   pushAnnotations, bindBoardPointer, bindAnnotationPointer
@@ -41,13 +41,13 @@ function updateHostOfflineBanner() {
   const claimBtn = $('#claimHostBtn');
 
   if (remainSec > 0) {
-    $('#hostOfflineText').textContent = `Host ออฟไลน์ชั่วคราว (รับช่วงสิทธิ์ได้ในอีก ${remainSec} วิ)`;
+    $('#hostOfflineText').textContent = `เจ้าของห้องหลุดชั่วคราว (รับเป็นเจ้าของห้องแทนได้ในอีก ${remainSec} วินาที)`;
     if (claimBtn) {
       claimBtn.classList.toggle('hidden', !canClaimRole);
       claimBtn.disabled = true;
     }
   } else {
-    $('#hostOfflineText').textContent = 'Host ออฟไลน์เกิน 30 วินาที — สามารถรับช่วงสิทธิ์ดูแลห้องได้';
+    $('#hostOfflineText').textContent = 'เจ้าของห้องหลุดเกิน 30 วินาที กดรับเป็นเจ้าของห้องแทนได้';
     if (claimBtn) {
       claimBtn.classList.toggle('hidden', !canClaimRole);
       claimBtn.disabled = false;
@@ -76,6 +76,30 @@ function playStateChangeSounds() {
   lastSoundStatus = app.status;
 }
 
+// v5.6.3 (item 6): online "your turn" cue when the opponent's move arrives:
+// a short glass chime, a light vibration (Android) and a pulse on the player's own bar.
+// Sound and vibration follow the sound switch; the pulse is skipped by reduced-motion.
+let lastMyTurn = null;
+function myTurnNow() {
+  const r = app.room;
+  if (!r.online || !r.me?.seat || app.status !== 'playing' || app.coachMode.active || app.setupMode) return false;
+  if (app.mode === 'match' && !r.sessionStarted) return false;
+  return app.turn === r.me.seat && !app.pendingCapture;
+}
+function cueMyTurn() {
+  const mine = myTurnNow();
+  if (mine && lastMyTurn === false) {
+    setTimeout(() => { playSound('turn'); haptic('turn'); }, 220); // after the opponent's move sound
+    const bar = (app.flipped ? app.room.me.seat === 'red' : app.room.me.seat === 'black') ? $('#topPlayerBar') : $('#botPlayerBar');
+    bar.classList.remove('turn-pulse');
+    void bar.offsetWidth; // restart the animation
+    bar.classList.add('turn-pulse');
+    clearTimeout(cueMyTurn.t);
+    cueMyTurn.t = setTimeout(() => bar.classList.remove('turn-pulse'), 2200);
+  }
+  lastMyTurn = app.room.online ? mine : null;
+}
+
 export function renderAll(opts = {}) {
   const vs = viewState();
 
@@ -91,6 +115,8 @@ export function renderAll(opts = {}) {
   }
 
   document.body.classList.toggle('coach-mode', app.coachMode.active);
+  document.body.classList.toggle('is-priv', priv);
+  document.body.classList.toggle('ws-online', online);
   document.body.classList.toggle('coach-drawing', app.coachMode.active && priv && app.coachTool !== 'move');
 
   // Top status pills
@@ -107,12 +133,15 @@ export function renderAll(opts = {}) {
   $('#statePillText').textContent = app.setupMode
     ? 'ตั้งกระดาน'
     : (app.coachMode.active
-        ? (compactTop ? 'โหมดสอน' : 'โหมดสอน (กรอบทอง)')
+        ? 'ครูกำลังสอน'
         : (app.mode === 'match' ? (compactTop ? 'แข่งขัน' : 'จำลองแข่งขัน') : (compactTop ? 'เล่นจริง' : 'โหมดเล่นจริง')));
 
-  // Role-based controls
+  // Role-based controls (v5.6.3 item 1: controls a role can never use are hidden, not greyed out)
   $('#goOnlineBtn').classList.toggle('hidden', online);
   $('#inviteBtn').classList.toggle('hidden', !online);
+  // item 3: on phones the invite button stays in the top bar for the host / coach
+  $('#inviteBtn').classList.toggle('mob-show', online && priv);
+  $('#membersBtn').classList.toggle('mob-show', online);
   $('#membersBtn').classList.toggle('hidden', !online);
   $('#memberCountTop').textContent = app.room.participants.length || 1;
   $('#meetBtn').classList.toggle('hidden', !online || (!app.room.meetUrl && !priv));
@@ -120,10 +149,10 @@ export function renderAll(opts = {}) {
 
   const showCoach = priv && !(app.mode === 'match' && app.status === 'playing');
   $('#coachToggleBtn').classList.toggle('hidden', !showCoach);
-  $('#coachToggleBtn').textContent = app.coachMode.active ? '▶ กลับสู่เกมจริง' : '✎ โหมดสอน (กรอบทอง)';
+  $('#coachToggleBtn').innerHTML = app.coachMode.active ? `${ico('play')} กลับเกมจริง` : `${ico('teach')} เริ่มสอน`;
   $('#coachToggleBtn').className = app.coachMode.active ? 'btn btn-live' : 'btn btn-coach';
   $('#mobCoachBtn').classList.toggle('hidden', !showCoach);
-  $('#mobCoachBtn').innerHTML = app.coachMode.active ? '<span>▶</span>กลับเกมจริง' : '<span>✎</span>โหมดสอน';
+  $('#mobCoachBtn').innerHTML = app.coachMode.active ? `${ico('play')}กลับเกม` : `${ico('teach')}สอน`;
 
   $('#coachCapsule').classList.toggle('hidden', !(app.coachMode.active && priv));
   $('#setupBar').classList.toggle('hidden', !app.setupMode);
@@ -181,7 +210,7 @@ export function renderAll(opts = {}) {
   $('#matchWaitBanner').classList.toggle('hidden', !waitMatch);
   if (waitMatch) {
     const both = redReady && blackReady && app.room.seats.red && app.room.seats.black;
-    $('#matchWaitText').textContent = both ? 'ทั้งสองฝ่ายพร้อมแล้ว! Host กดเริ่มแข่งได้เลย' : 'โหมดแข่งขัน: รอผู้เล่น A และ B กดพร้อม';
+    $('#matchWaitText').textContent = both ? 'ทั้งสองฝ่ายพร้อมแล้ว! เจ้าของห้องกดเริ่มแข่งได้เลย' : 'โหมดแข่งขัน: รอผู้เล่น A และ B กดพร้อม';
     $('#readyMatchBtn').classList.toggle('hidden', !app.room.me?.seat);
     $('#readyMatchBtn').textContent = app.room.me?.ready ? '✓ พร้อมแล้ว' : '○ กดพร้อม';
     $('#startMatchBtn').classList.toggle('hidden', !isHost());
@@ -191,14 +220,8 @@ export function renderAll(opts = {}) {
   // Host Offline / Takeover Banner
   updateHostOfflineBanner();
 
-  // Draw Rules Banner
-  const chrono = Core.chronologyMoves(app.lines, vs.lineId, vs.pointer);
-  const audit = Core.rulesAuditTimeline(chrono);
-  const showRule = !app.setupMode && (audit.count16 > 0 || audit.repeat >= 2);
-  $('#ruleBanner').classList.toggle('hidden', !showRule);
-  if (showRule) {
-    $('#ruleBanner').textContent = `กฎเสมอ: นับ 16 ก้าว ${Math.min(32, audit.count16)}/32 • ตำแหน่งซ้ำ ${audit.repeat}/3`;
-  }
+  // v5.6.3 (item 8): draw-rule counter on the board edge (16-step count in plies, and repetitions)
+  renderDrawCounter(vs);
 
   // Draw Offer Banner
   const offer = online ? app.room.decision?.offer : null;
@@ -218,19 +241,62 @@ export function renderAll(opts = {}) {
   $('#resultBanner').classList.toggle('hidden', !showResult);
   if (showResult) $('#resultBannerText').textContent = `🏆 จบเกม: ${app.result}`;
 
-  // Game Decision Buttons (3 separate buttons)
-  const canDecide = !app.setupMode && app.status === 'playing' && (!online || (app.room.sessionStarted && (!!app.room.me?.seat || (priv && app.mode === 'practice'))));
-  const matchLive = online && app.mode === 'match' && app.room.sessionStarted && app.status === 'playing';
-  ['#deskNewGameBtn', '#mobNewGameBtn'].forEach(s => $(s).disabled = !priv || matchLive);
-  ['#deskDrawBtn', '#mobDrawBtn'].forEach(s => $(s).disabled = !canDecide || !!offer);
-  ['#deskResignBtn', '#mobResignBtn'].forEach(s => $(s).disabled = !canDecide);
-  ['#undoBtn', '#mobUndoBtn'].forEach(s => $(s).disabled = !priv || app.mode === 'match' || (vs.pointer < 0 && !app.pendingCapture));
+  // Game decision buttons. Role decides visibility; the moment (game over, offer pending) decides enabled.
+  const g = gameControls();
+  $('#deskNewGameBtn').classList.toggle('hidden', !g.newGameRole);
+  $('#deskNewGameBtn').disabled = !g.newGameNow;
+  $('#bannerResetBtn').classList.toggle('hidden', !g.newGameRole);
+  ['#deskDrawBtn', '#mobDrawBtn'].forEach(s => { $(s).classList.toggle('hidden', !g.decideRole); $(s).disabled = !g.drawNow; });
+  $('#deskResignBtn').classList.toggle('hidden', !g.decideRole);
+  $('#deskResignBtn').disabled = !g.resignNow;
+  ['#undoBtn', '#mobUndoBtn'].forEach(s => { $(s).classList.toggle('hidden', !g.undoRole); $(s).disabled = !g.undoNow; });
+  $('.game-decision-grid').classList.toggle('hidden', !g.newGameRole && !g.decideRole);
+  $('.game-decision-grid').style.gridTemplateColumns = `repeat(${(g.newGameRole ? 1 : 0) + (g.decideRole ? 2 : 0)}, 1fr)`;
+  cueMyTurn();
 
   renderHistory();
   renderAnnotations();
   renderClocks();
   updateBoardSize();
   if (!opts.skipBoard) renderBoard();
+}
+
+// Who may use which game control (role) and whether it works right now (moment).
+export function gameControls() {
+  const online = app.room.online;
+  const priv = isPrivileged();
+  const vs = viewState();
+  const offer = online ? app.room.decision?.offer : null;
+  const decideRole = !online || !!app.room.me?.seat || (priv && app.mode === 'practice');
+  const playingNow = !app.setupMode && app.status === 'playing' && (!online || app.room.sessionStarted);
+  const matchLive = online && app.mode === 'match' && app.room.sessionStarted && app.status === 'playing';
+  return {
+    decideRole,
+    drawNow: decideRole && playingNow && !offer,
+    resignNow: decideRole && playingNow,
+    newGameRole: priv,
+    newGameNow: priv && !matchLive,
+    undoRole: priv && app.mode !== 'match',
+    undoNow: priv && app.mode !== 'match' && (vs.pointer >= 0 || !!app.pendingCapture)
+  };
+}
+
+function renderDrawCounter(vs) {
+  const el = $('#drawCounter');
+  if (!el) return;
+  const chrono = Core.chronologyMoves(app.lines, vs.lineId, vs.pointer);
+  const audit = Core.rulesAuditTimeline(chrono);
+  const show = !app.setupMode && app.status === 'playing' && (audit.count16 > 0 || audit.repeat >= 2);
+  el.classList.toggle('hidden', !show);
+  if (!show) return;
+  const c = Math.min(32, audit.count16);
+  const left = 32 - c;
+  $('#drawCount16').classList.toggle('hidden', c === 0);
+  $('#drawCount16').textContent = `นับ 16 ก้าว ${c}/32`;
+  $('#drawRepeat').classList.toggle('hidden', audit.repeat < 2);
+  $('#drawRepeat').textContent = `ท่าซ้ำ ${audit.repeat}/3`;
+  el.classList.toggle('warn', (c > 0 && left <= 6) || audit.repeat >= 2);
+  el.title = `กฎเสมอ: ไม่มีการกินหรือเดินเบี้ยครบ 32 ตา (ฝ่ายละ 16 ก้าว) = เสมอ • เหลืออีก ${left} ตา\nตำแหน่งเดิมซ้ำครบ 3 ครั้ง = เสมอ`;
 }
 
 export function renderHistory() {
@@ -344,7 +410,7 @@ function navigateTo(lineId, pointer) {
   if (!line) return;
   const ptr = Math.max(-1, Math.min(line.moves.length - 1, pointer));
   if (app.room.online) {
-    if (!isPrivileged()) return toast('เฉพาะ Host/Coach สามารถเลื่อนดูประวัติร่วมกันได้', 'err');
+    if (!isPrivileged()) return toast('เฉพาะครูเลื่อนดูประวัติให้ทั้งห้องได้', 'err');
     const needEnterCoach = !app.coachMode.active;
     app.coachMode = { active: true, lineId, pointer: ptr };
     app.selected = null; app.legalTargets = []; app.pendingCapture = null;
@@ -443,6 +509,7 @@ export function enterWorkspace() {
 export function leaveToHub() {
   disconnectRoomWS(true);
   document.body.classList.remove('mobile-history-open', 'coach-mode', 'coach-drawing');
+  lastMyTurn = null;
   app.screen = 'hub';
   $('#gameScreen').classList.add('hidden');
   $('#hubScreen').classList.remove('hidden');
@@ -525,6 +592,7 @@ function setupPWA() {
 
 // ================= WIRE HOOKS & BIND EVENTS =================
 hooks.renderAll = renderAll;
+hooks.gameControls = gameControls;
 hooks.renderHistory = renderHistory;
 hooks.renderClocks = renderClocks;
 hooks.enterWorkspace = enterWorkspace;
@@ -543,11 +611,6 @@ function bindEvents() {
   $('#themeTopBtn').onclick = toggleTheme;
   $('#hubSoundBtn').onclick = toggleSound;
   $('#soundTopBtn').onclick = toggleSound;
-  $('#paletteSelect').onchange = () => {
-    app.palette = $('#paletteSelect').value;
-    localStorage.setItem('ntmto_v55_palette', app.palette);
-    applyThemeAndPalette();
-  };
 
   $('#hubStartCoachBtn').onclick = () => {
     app.room.online = false;
@@ -680,7 +743,7 @@ function bindEvents() {
   };
   if ($('#railHintsBtn')) $('#railHintsBtn').onclick = () => {
     if (app.mode === 'match') return toast('โหมดแข่งขันปิดจุดช่วยเดิน', 'err');
-    app.moveHints = !app.moveHints;
+    setMoveHints(!app.moveHints);
     $('#railHintsBtn').classList.toggle('active', app.moveHints);
     renderBoard();
     toast(app.moveHints ? 'เปิดจุดช่วยเดินแล้ว' : 'ปิดจุดช่วยเดินแล้ว');
@@ -689,7 +752,7 @@ function bindEvents() {
     app.matchFocus = !app.matchFocus;
     $('#railFocusBtn').classList.toggle('active', app.matchFocus);
     applyThemeAndPalette();
-    toast(app.matchFocus ? 'เปิดโหมดประหยัดเอฟเฟกต์แล้ว' : 'ปิดโหมดประหยัดเอฟเฟกต์แล้ว');
+    toast(app.matchFocus ? 'เปิดโหมดลื่นไหลแล้ว (ลดเอฟเฟกต์)' : 'ปิดโหมดลื่นไหลแล้ว');
   };
   if ($('#railFlipBtn')) $('#railFlipBtn').onclick = () => {
     app.manualFlip = true;
@@ -706,25 +769,18 @@ function bindEvents() {
   const doFlip = () => { app.manualFlip = true; app.flipped = !app.flipped; renderAll(); };
   $('#undoBtn').onclick = doUndo;
   $('#mobUndoBtn').onclick = doUndo;
-  $('#flipBtn').onclick = doFlip;
   $('#mobFlipBtn').onclick = doFlip;
-  $('#mobHistoryBtn').onclick = () => {
-    document.body.classList.toggle('mobile-history-open');
-    $('#closeMobileHistoryBtn').classList.toggle('hidden', !document.body.classList.contains('mobile-history-open'));
-  };
-  $('#closeMobileHistoryBtn').onclick = () => {
-    document.body.classList.remove('mobile-history-open');
-    $('#closeMobileHistoryBtn').classList.add('hidden');
-  };
+  // v5.6.3 (item 4): on phones the move history is a half-height bottom sheet; the board shrinks
+  // above it so it stays visible while stepping through moves.
+  $('#mobHistoryBtn').onclick = () => setHistorySheet(!document.body.classList.contains('mobile-history-open'));
+  $('#closeMobileHistoryBtn').onclick = () => setHistorySheet(false);
 
   $('#deskNewGameBtn').onclick = confirmNewGame;
-  $('#mobNewGameBtn').onclick = confirmNewGame;
   $('#bannerResetBtn').onclick = confirmNewGame;
   $('#bannerTxtBtn').onclick = () => openTxtModal('export');
   $('#deskDrawBtn').onclick = confirmDraw;
   $('#mobDrawBtn').onclick = confirmDraw;
   $('#deskResignBtn').onclick = confirmResign;
-  $('#mobResignBtn').onclick = confirmResign;
 
   // Online Draw Responses & Match Ready
   $('#acceptDrawBtn').onclick = () => wsSend({ type: 'decision', kind: 'accept-draw' });
@@ -741,16 +797,16 @@ function bindEvents() {
   $('#historySlider').oninput = (e) => jumpHistoryIndex(Number(e.target.value));
   $('#navPlayBtn').onclick = () => {
     if (app.replayTimer) {
-      clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').textContent = '▶'; return;
+      clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').innerHTML = ico('play'); return;
     }
     const path = Core.buildHistoryPath(app.lines, viewLineId());
     if (!path.length) return;
     if (Number($('#historySlider').value) >= path.length) jumpHistoryIndex(0);
-    $('#navPlayBtn').textContent = 'Ⅱ';
+    $('#navPlayBtn').innerHTML = ico('pause');
     app.replayTimer = setInterval(() => {
       const cur = Number($('#historySlider').value);
       if (cur >= path.length) {
-        clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').textContent = '▶'; return;
+        clearInterval(app.replayTimer); app.replayTimer = null; $('#navPlayBtn').innerHTML = ico('play'); return;
       }
       jumpHistoryIndex(cur + 1);
     }, 780);
@@ -809,6 +865,55 @@ function bindEvents() {
 
   bindBoardPointer();
   bindAnnotationPointer();
+  bindLongPressTips();
+}
+
+function setHistorySheet(open) {
+  document.body.classList.toggle('mobile-history-open', open);
+  $('#closeMobileHistoryBtn').classList.toggle('hidden', !open);
+  $('#mobHistoryBtn').setAttribute('aria-expanded', String(open));
+  requestAnimationFrame(() => {
+    updateBoardSize();
+    renderBoard();
+    const cur = $('#movesList .move-btn.active');
+    if (open && cur) cur.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+// v5.6.3 (item 9): icon-only buttons (top bar, coach tools) show their label on long-press (touch);
+// mouse users get the native title tooltip. A long-press does not also click the button.
+function bindLongPressTips() {
+  let timer = null, bubble = null, shownFor = null;
+  const hide = () => { clearTimeout(timer); timer = null; if (bubble) { bubble.remove(); bubble = null; } };
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const btn = e.target.closest('[data-tip]');
+    if (!btn) return;
+    hide();
+    timer = setTimeout(() => {
+      bubble = document.createElement('div');
+      bubble.className = 'tip-bubble';
+      bubble.textContent = btn.dataset.tip;
+      document.body.appendChild(bubble);
+      const r = btn.getBoundingClientRect();
+      const bw = bubble.offsetWidth;
+      const left = Math.max(6, Math.min(window.innerWidth - bw - 6, r.left + r.width / 2 - bw / 2));
+      const below = r.top < 90;
+      bubble.style.left = left + 'px';
+      bubble.style.top = (below ? r.bottom + 8 : r.top - bubble.offsetHeight - 8) + 'px';
+      shownFor = btn;
+      if (navigator.vibrate && app.soundOn) try { navigator.vibrate(8); } catch (_) {}
+    }, 480);
+  }, { passive: true });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(t => document.addEventListener(t, () => {
+    clearTimeout(timer); timer = null;
+    if (bubble) setTimeout(hide, 900);
+  }, { passive: true, capture: true }));
+  document.addEventListener('click', (e) => {
+    if (shownFor && e.target.closest('[data-tip]') === shownFor) { e.preventDefault(); e.stopPropagation(); }
+    shownFor = null;
+  }, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-tip]')) e.preventDefault(); });
 }
 
 // ================= BOOT & AUTO-REJOIN =================
