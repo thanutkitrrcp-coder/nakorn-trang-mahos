@@ -3,7 +3,7 @@
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import {
-  app, hooks, $, RESUME_KEY, toast, closeModal, viewState,
+  app, hooks, $, RESUME_KEY, toast, closeModal, viewState, viewLineId, viewPointer,
   PALETTES, PALETTE_NAMES, applyThemeAndPalette, isPrivileged
 } from './state.js';
 import {
@@ -128,6 +128,16 @@ function restoreNavHold(h) {
   app.lastMove = h.lastMove;
   app.status = h.status;
   app.result = h.result;
+}
+
+// The board one step before the move now on screen, if that move is the one in `path`
+function boardBeforeShownMove(path) {
+  const line = app.lines[viewLineId()];
+  const ptr = viewPointer();
+  const m = line && line.moves[ptr];
+  if (!m || !Core.samePath(m.path, path)) return null;
+  const b = ptr > 0 ? line.moves[ptr - 1].afterBoard : line.baseBoard;
+  return Array.isArray(b) ? b.slice() : null;
 }
 
 // H5: moves are kept until the server confirms them, and re-sent after a reconnect.
@@ -343,7 +353,6 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
       return;
     }
     if (msg.type === 'state' && msg.room) {
-      const prevBoard = app.board.slice();
       const prevVersion = app.room.version;
       const hopsAlreadyShown = app.remoteHop ? app.remoteHop.hopsSeen : 0;
       clearRemoteHop();
@@ -358,7 +367,12 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
       const navHold = navHoldFor(msg);
       applyServerRoom(msg.room, { skipBoard: shouldAnimRemote, forceReset: msg.lastEvent === 'rejected', navHold });
       if (shouldAnimRemote) {
-        animateMovePath(prevBoard, msg.movePath, hopsAlreadyShown);
+        // v5.12.2: animate from the position just before this move on the board being shown.
+        // (It used to start from the live game board, which in teaching mode is a different
+        // position, so every teaching move flashed the old/starting position first.)
+        const before = boardBeforeShownMove(msg.movePath);
+        if (before) animateMovePath(before, msg.movePath, hopsAlreadyShown);
+        else hooks.renderAll();
       }
       if (msg.lastEvent === 'clock_expired') {
         toast(msg.result || 'หมดเวลา', 'err');
