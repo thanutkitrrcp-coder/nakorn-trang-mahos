@@ -14,7 +14,7 @@ import {
   pushAnnotations, bindBoardPointer, bindAnnotationPointer
 } from './board.js';
 import {
-  wsSend, sendMove, connectRoomWS, disconnectRoomWS, createOnlineRoom,
+  wsSend, sendNavigation, sendMove, connectRoomWS, disconnectRoomWS, createOnlineRoom,
   joinOnlineRoom, resumeSavedRoom, loadSavedSession, clearSavedSession
 } from './ws.js';
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
@@ -452,7 +452,7 @@ function navigateTo(lineId, pointer) {
       setLocalLivePosition(lineId, ptr);
       renderAll();
       clearTimeout(navDebounceTimer);
-      navDebounceTimer = setTimeout(() => wsSend({ type: 'seek', lineId, pointer: ptr }), 35);
+      navDebounceTimer = setTimeout(() => sendNavigation({ type: 'seek', lineId, pointer: ptr }), 35);
       return;
     }
     const needEnterCoach = !app.coachMode.active;
@@ -461,7 +461,7 @@ function navigateTo(lineId, pointer) {
     clearTimeout(navDebounceTimer);
     navDebounceTimer = setTimeout(() => {
       if (needEnterCoach) wsSend({ type: 'toggle_coach', active: true });
-      wsSend({ type: 'coach_navigate', lineId, pointer: ptr });
+      sendNavigation({ type: 'coach_navigate', lineId, pointer: ptr });
     }, 35);
   } else {
     if (app.coachMode.active) app.coachMode = { active: true, lineId, pointer: ptr };

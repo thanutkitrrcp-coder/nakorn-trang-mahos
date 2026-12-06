@@ -79,6 +79,57 @@ export function wsSend(obj) {
   return false;
 }
 
+// v5.12.1: the teacher steps through the history (coach_navigate / seek). Each request carries a
+// number that the server sends back with its update. Until the update for the newest request
+// arrives, older updates must not pull this screen back to an earlier step: with a real network
+// delay that made the board jump back and forth, and the next tap then started from the wrong
+// step, so the whole room saw the jumps too.
+const NAV_HOLD_MS = 3000;
+export function sendNavigation(msg) {
+  const seq = ++app.room.navSeq;
+  app.room.navPending = { seq, at: Date.now() };
+  return wsSend({ ...msg, navSeq: seq });
+}
+
+function navHoldFor(msg) {
+  const nav = app.room.navPending;
+  if (!nav) return null;
+  const echoed = msg.navBy && msg.navBy === app.room.memberId && Number(msg.navSeq) >= nav.seq;
+  if (echoed || Date.now() - nav.at > NAV_HOLD_MS || msg.lastEvent === 'rejected') {
+    app.room.navPending = null;
+    return null;
+  }
+  // Keep what this screen shows now; the server's newer answer is on its way
+  return {
+    coachMode: { ...app.coachMode },
+    activeLineId: app.activeLineId,
+    pointer: app.pointer,
+    board: app.board.slice(),
+    turn: app.turn,
+    lastMove: app.lastMove,
+    status: app.status,
+    result: app.result
+  };
+}
+
+function restoreNavHold(h) {
+  if (!h) return;
+  if (h.coachMode.active) {
+    if (Core.hasLine(app.lines, h.coachMode.lineId)) {
+      app.coachMode = { ...app.coachMode, active: true, lineId: h.coachMode.lineId, pointer: h.coachMode.pointer };
+    }
+    return;
+  }
+  if (app.coachMode.active || !Core.hasLine(app.lines, h.activeLineId)) return;
+  app.activeLineId = h.activeLineId;
+  app.pointer = h.pointer;
+  app.board = h.board;
+  app.turn = h.turn;
+  app.lastMove = h.lastMove;
+  app.status = h.status;
+  app.result = h.result;
+}
+
 // H5: moves are kept until the server confirms them, and re-sent after a reconnect.
 // The server de-duplicates by mutationId, so a re-send can never be applied twice.
 export function sendMove(msg) {
@@ -196,6 +247,7 @@ export function applyServerRoom(r, opts = {}) {
   app.status = r.status;
   app.result = r.result || '';
   app.coachMode = r.coachMode || { active: false, lineId: r.activeLineId, pointer: r.pointer };
+  restoreNavHold(opts.navHold);
 
   // M8: keep an unfinished multi-capture if the position on screen did not change
   // (e.g. someone joined or renamed while the player was in the middle of a capture chain)
@@ -252,6 +304,7 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
 
     if (msg.type === 'auth_ok') {
       app.room.connected = true;
+      app.room.navPending = null;
       app.room.reconnectAttempts = 0;
       syncRoomUrl(app.room.code);
       touchSavedSession();
@@ -302,7 +355,8 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
       const shouldAnimRemote = !isOwnMove && isMoveEvt && Array.isArray(msg.movePath) && msg.room.version > prevVersion;
 
       // H4: a rejected move always resets the board to the server state
-      applyServerRoom(msg.room, { skipBoard: shouldAnimRemote, forceReset: msg.lastEvent === 'rejected' });
+      const navHold = navHoldFor(msg);
+      applyServerRoom(msg.room, { skipBoard: shouldAnimRemote, forceReset: msg.lastEvent === 'rejected', navHold });
       if (shouldAnimRemote) {
         animateMovePath(prevBoard, msg.movePath, hopsAlreadyShown);
       }

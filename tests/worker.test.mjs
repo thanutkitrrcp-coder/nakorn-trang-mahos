@@ -520,3 +520,32 @@ test('Reports (v5.8.1): a typed "แจ้งปัญหา" note is logged at 
   r = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'error', topic: 'stuck', msg: 'x' }), {}));
   assert.equal(r.logs[0].o.topic, undefined, 'topic only on feedback');
 });
+
+test('v5.12.1: history steps are echoed with their number so the teacher screen does not jump back', async () => {
+  const { ctx, room, host } = await newRoom();
+  const ws = await connect(room, ctx, host.token);
+  let b = Core.initialBoard(), t = 'red';
+  for (let i = 0; i < 3; i++) {
+    await send(room, ws, { type: 'move', mutationId: 'n' + i, path: legalPaths(b, t)[0] });
+    b = room.room.board; t = room.room.turn;
+  }
+  const st = (await call(room, '/join', { name: 'คนดู', desiredRole: 'observer' })).data;
+  const ows = await connect(room, ctx, st.token);
+  await send(room, ws, { type: 'toggle_coach', active: true });
+  ws.clear(); ows.clear();
+  await send(room, ws, { type: 'coach_navigate', lineId: 'main', pointer: 1, navSeq: 7 });
+  let m = ws.last('state');
+  assert.equal(m.navSeq, 7);
+  assert.equal(m.navBy, host.memberId);
+  assert.equal(m.lastEvent, 'navigate');
+  assert.equal(ows.last('state').room.coachMode.pointer, 1); // the room still follows the teacher
+  await send(room, ws, { type: 'toggle_coach', active: false });
+  ws.clear();
+  await send(room, ws, { type: 'seek', lineId: 'main', pointer: 0, navSeq: 8 });
+  m = ws.last('state');
+  assert.equal(m.navSeq, 8);
+  assert.equal(room.room.pointer, 0);
+  ws.clear();
+  await send(room, ws, { type: 'seek', lineId: 'main', pointer: 1, navSeq: 'x' }); // bad number: no echo
+  assert.equal(ws.last('state').navSeq, undefined);
+});

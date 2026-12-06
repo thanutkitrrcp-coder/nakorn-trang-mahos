@@ -127,7 +127,10 @@ export const app = {
     reconnectAttempts: 0,
     pendingMoves: [],          // moves not yet confirmed by the server: { mutationId, msg, at }
     linesRev: 0,
-    annRev: 0
+    annRev: 0,
+    // v5.12.1: the teacher's own history browsing waits for the server to catch up (no jumping back)
+    navSeq: 0,
+    navPending: null           // { seq, at } of the newest coach_navigate / seek not yet echoed
   }
 };
 
