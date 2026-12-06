@@ -35,6 +35,31 @@
       "simple": { "limit": 30, "period": 60 }
     }
   ],
+  // Settings for Cloudflare Previews (non-production branch builds run `wrangler preview`).
+  // Each Preview gets its own isolated Durable Object storage and its own rate-limit counters,
+  // so testing a branch never touches production rooms.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "MAHOS_ROOM",
+          "class_name": "MahosRoom"
+        }
+      ]
+    },
+    "ratelimits": [
+      {
+        "name": "CREATE_LIMITER",
+        "namespace_id": "5701",
+        "simple": { "limit": 15, "period": 60 }
+      },
+      {
+        "name": "JOIN_LIMITER",
+        "namespace_id": "5702",
+        "simple": { "limit": 30, "period": 60 }
+      }
+    ]
+  },
   "observability": {
     "enabled": true
   }
