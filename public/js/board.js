@@ -243,6 +243,25 @@ export function applyRemoteHop(data) {
   }, 5000);
 }
 
+// v5.9/5.10: a whole move made by the app itself (computer reply, puzzle opponent, puzzle answer),
+// put on the live game and animated hop by hop.
+export function playLiveMove(path) {
+  const before = app.board.slice();
+  const res = Core.applyMoveToLines(app.lines, app.activeLineId, app.pointer, path);
+  if (!res.ok) { toast(res.message, 'err'); hooks.renderAll(); return false; }
+  app.activeLineId = res.lineId;
+  app.pointer = res.pointer;
+  app.board = res.board;
+  app.turn = res.turn;
+  app.lastMove = res.lastMove;
+  app.selected = null; app.legalTargets = []; app.pendingCapture = null;
+  const out = Core.rulesOutcome(app.board, app.turn, Core.chronologyMoves(app.lines, app.activeLineId, app.pointer));
+  if (out.done) { app.status = 'finished'; app.result = out.result; }
+  hooks.renderAll({ skipBoard: true });
+  animateMovePath(before, path);
+  return true;
+}
+
 export async function animateMovePath(beforeBoard, path, startFromStep = 0) {
   if (app.matchFocus || !Array.isArray(path) || path.length < 2) {
     renderBoard();
@@ -360,7 +379,10 @@ function canMoveCurrentBoard(side) {
   if (app.setupMode) return isPrivileged();
   if (app.coachMode.active) return isPrivileged() && app.coachTool === 'move';
   if (app.status === 'finished') return false;
-  if (!app.room.online) return !(app.ai?.active && side === app.ai.side); // v5.9: the computer's pieces
+  if (!app.room.online) {
+    if (app.puzzle?.active) return side === app.puzzle.side && !app.puzzle.busy; // v5.10: only the student's side
+    return !(app.ai?.active && side === app.ai.side); // v5.9: the computer's pieces
+  }
   if (!app.room.sessionStarted) return false;
   if (isPrivileged() && app.mode === 'practice') return true;
   return app.room.me?.seat === side;
@@ -388,7 +410,8 @@ export function handleSquareTap(idx) {
 
   if (!canMoveCurrentBoard(turn)) {
     playSound('illegal');
-    if (app.status === 'finished') toast('เกมจบแล้ว กดเริ่มเกมใหม่เพื่อเล่นต่อ');
+    if (app.puzzle?.active && !app.room.online) toast(app.status === 'finished' ? 'ข้อนี้จบแล้ว กดข้อถัดไป หรือลองใหม่' : 'เดินหมากฝ่ายของคุณ');
+    else if (app.status === 'finished') toast('เกมจบแล้ว กดเริ่มเกมใหม่เพื่อเล่นต่อ');
     else if (app.room.online && !app.room.sessionStarted) toast('รอเริ่มการแข่งขันก่อน');
     else if (!app.room.online && app.ai?.active) toast('คอมพิวเตอร์กำลังคิด รอสักครู่');
     else toast('ยังไม่ถึงตาของคุณ');
@@ -496,6 +519,7 @@ export function executeStep(from, target, dragDropPos = null) {
 
   hooks.renderAll({ skipBoard: true });
   renderBoard(dragDropPos ? null : fullPath[fullPath.length - 2], fullPath[fullPath.length - 1], dragDropPos);
+  if (!inCoach && !app.room.online) hooks.afterLocalMove(fullPath); // v5.10: Puzzle Drill checks the answer
 
   if (app.room.online) {
     const mutationId = newClientId('M_');

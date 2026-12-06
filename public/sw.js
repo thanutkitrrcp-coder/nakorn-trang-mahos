@@ -29,6 +29,9 @@ const CORE_ASSETS = [
   '/js/ai.js',
   '/js/ai-play.js',
   '/js/ai-worker.js',
+  '/js/puzzle.js',
+  '/js/puzzle-play.js',
+  '/js/puzzles-builtin.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'

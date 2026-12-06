@@ -65,6 +65,7 @@
       <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="2.5"/><path d="M12 8V4.5M10.5 4.5h3"/><circle cx="9.3" cy="13" r="1.2"/><circle cx="14.7" cy="13" r="1.2"/><path d="M9.5 16.5h5M2.5 12.5v3M21.5 12.5v3"/></symbol>
       <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
+      <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M5 8h3.5a2 2 0 1 1 4 0H16v3.5a2 2 0 1 1 0 4V19h-3.5a2 2 0 1 0-4 0H5v-3.5a2 2 0 1 0 0-4z"/></symbol>
       <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v3"/><path d="M12 13.5v.01"/></symbol>
     </defs>
   </svg>
@@ -147,6 +148,7 @@
 
       <div class="hub-extra">
         <button id="hubVsAiBtn" class="btn neo-btn-neon-gold">🤖 เล่นกับคอมพิวเตอร์</button>
+        <button id="hubPuzzleBtn" class="btn neo-btn-neon-gold">🧩 ฝึกโจทย์</button>
         <button id="hubStartPracticeBtn" class="btn neo-btn-neon-green">▶ ฝึกเล่นบนเครื่องนี้</button>
         <button id="hubRulesBtn" class="btn neo-chip-btn">📖 กติกาและวิธีเล่น</button>
       </div>
@@ -245,6 +247,23 @@
           <div class="ai-bar-actions">
             <button id="aiHintBtn" class="btn btn-sm btn-coach"><svg class="ico"><use href="#i-bulb"/></svg> คำใบ้</button>
             <button id="aiLevelBtn" class="btn btn-sm"><svg class="ico"><use href="#i-robot"/></svg> ระดับ</button>
+          </div>
+        </div>
+
+        <!-- v5.10: Puzzle Drill (one puzzle at a time) -->
+        <div id="puzzleBar" class="stage-banner puzzle-bar hidden">
+          <div class="pz-text">
+            <div id="puzzleTitle" class="pz-title"></div>
+            <div id="puzzleGoal" class="pz-goal"></div>
+            <div id="puzzleState" class="pz-state" role="status" aria-live="polite"></div>
+          </div>
+          <div class="pz-actions">
+            <button id="pzHintBtn" class="btn btn-sm btn-coach"><svg class="ico"><use href="#i-bulb"/></svg> คำใบ้</button>
+            <button id="pzAnswerBtn" class="btn btn-sm">เฉลย</button>
+            <button id="pzRetryBtn" class="btn btn-sm hidden"><svg class="ico"><use href="#i-restart"/></svg> ลองใหม่</button>
+            <button id="pzPrevBtn" class="btn btn-sm btn-icon" aria-label="ข้อก่อนหน้า"><svg class="ico"><use href="#i-prev"/></svg></button>
+            <button id="pzNextBtn" class="btn btn-sm">ข้อถัดไป <svg class="ico"><use href="#i-next"/></svg></button>
+            <button id="pzListBtn" class="btn btn-sm"><svg class="ico"><use href="#i-puzzle"/></svg> รายการ</button>
           </div>
         </div>
 

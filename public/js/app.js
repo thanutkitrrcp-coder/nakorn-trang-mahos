@@ -19,6 +19,7 @@ import {
 } from './ws.js';
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
 import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './ai-play.js';
+import { puzzleActive, renderPuzzleBar, bindPuzzleBar, onLocalMove, puzzleUndo, stopPuzzle, openPuzzleList, openPuzzleLink } from './puzzle-play.js';
 import {
   openRenameModal, openMatchCreateModal, openInviteModal,
   openMembersModal, openTxtModal, openMoreModal,
@@ -265,6 +266,7 @@ export function renderAll(opts = {}) {
   updateBoardSize();
   if (!opts.skipBoard) renderBoard();
   aiTick(); // v5.9: the computer moves when it is its turn
+  renderPuzzleBar(); // v5.10
 }
 
 // Who may use which game control (role) and whether it works right now (moment).
@@ -273,15 +275,16 @@ export function gameControls() {
   const priv = isPrivileged();
   const vs = viewState();
   const offer = online ? app.room.decision?.offer : null;
-  const decideRole = !online || !!app.room.me?.seat || (priv && app.mode === 'practice');
+  const pz = !online && !!app.puzzle?.active; // v5.10: a puzzle has no draw / resign / new game
+  const decideRole = !pz && (!online || !!app.room.me?.seat || (priv && app.mode === 'practice'));
   const playingNow = !app.setupMode && app.status === 'playing' && (!online || app.room.sessionStarted);
   const matchLive = online && app.mode === 'match' && app.room.sessionStarted && app.status === 'playing';
   return {
     decideRole,
     drawNow: decideRole && playingNow && !offer,
     resignNow: decideRole && playingNow,
-    newGameRole: priv,
-    newGameNow: priv && !matchLive,
+    newGameRole: priv && !pz,
+    newGameNow: priv && !pz && !matchLive,
     undoRole: priv && app.mode !== 'match',
     undoNow: priv && app.mode !== 'match' && (vs.pointer >= 0 || !!app.pendingCapture)
   };
@@ -567,6 +570,7 @@ export function enterWorkspace() {
 
 export function leaveToHub() {
   stopAi();
+  stopPuzzle();
   disconnectRoomWS(true);
   document.body.classList.remove('mobile-history-open', 'coach-mode', 'coach-drawing');
   lastMyTurn = null;
@@ -674,10 +678,13 @@ function bindEvents() {
   $('#soundTopBtn').onclick = toggleSound;
 
   $('#hubVsAiBtn').onclick = openAiSetupModal;
+  $('#hubPuzzleBtn').onclick = openPuzzleList;
+  bindPuzzleBar();
+  hooks.afterLocalMove = onLocalMove;
   $('#aiHintBtn').onclick = showHint;
   $('#aiLevelBtn').onclick = openAiSetupModal;
   $('#hubStartCoachBtn').onclick = () => {
-    stopAi();
+    stopAi(); stopPuzzle();
     app.room.online = false;
     app.mode = 'practice';
     app.setupMode = false;
@@ -687,7 +694,7 @@ function bindEvents() {
     enterWorkspace();
   };
   $('#hubStartPracticeBtn').onclick = () => {
-    stopAi();
+    stopAi(); stopPuzzle();
     app.room.online = false;
     app.mode = 'practice';
     app.setupMode = false;
@@ -697,7 +704,7 @@ function bindEvents() {
   $('#hubCreateOnlineBtn').onclick = () => createOnlineRoom({ mode: 'practice' });
   $('#hubMatchBtn').onclick = openMatchCreateModal;
   $('#hubSetupBtn').onclick = () => {
-    stopAi();
+    stopAi(); stopPuzzle();
     app.room.online = false;
     app.mode = 'practice';
     app.setupMode = true;
@@ -785,6 +792,7 @@ function bindEvents() {
   $('#setupClearBtn').onclick = () => { app.board = Array(32).fill(0); renderBoard(); };
   $('#setupDoneBtn').onclick = () => {
     const turn = $('#setupTurnSelect').value;
+    stopPuzzle({ keepBoard: true }); // a new position is no longer the puzzle
     app.setupMode = false;
     if (app.room.online) {
       wsSend({ type: 'reset_board', board: app.board.slice(), turn });
@@ -829,6 +837,7 @@ function bindEvents() {
   const doUndo = () => {
     if (app.pendingCapture) { app.pendingCapture = null; app.selected = null; app.legalTargets = []; renderBoard(); return; }
     if (app.room.online) wsSend({ type: 'undo' });
+    else if (puzzleActive() && !app.coachMode.active) puzzleUndo(); // v5.10
     else if (aiActive() && !app.coachMode.active) aiUndo(() => jumpHistoryStep(-1)); // v5.9: back to the student's turn
     else jumpHistoryStep(-1);
   };
@@ -1011,6 +1020,13 @@ async function boot() {
     mode: app.mode,
     screen: app.screen
   }), Core.APP_VERSION);
+
+  // v5.10: a puzzle link from a teacher (?pz=...) opens Puzzle Drill straight away
+  const pzCode = new URLSearchParams(location.search).get('pz');
+  if (pzCode) {
+    history.replaceState(null, '', location.pathname); // keep the address bar short; puzzles are saved
+    if (openPuzzleLink(pzCode)) return;
+  }
 
   // Phase 2.5 Auto-Rejoin on Page Refresh / Deep Link (?room=XXXXXX)
   const urlRoom = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
