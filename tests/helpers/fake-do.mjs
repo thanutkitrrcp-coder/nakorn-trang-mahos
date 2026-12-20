@@ -16,6 +16,11 @@ export class FakeStorage {
     this.putCount++;
     for (const [k, v] of Object.entries(obj)) this.map.set(k, clone(v));
   }
+  async list({ prefix = '' } = {}) {
+    const out = new Map();
+    for (const k of [...this.map.keys()].sort()) if (k.startsWith(prefix)) out.set(k, clone(this.map.get(k)));
+    return out;
+  }
   async delete(keys) { for (const k of [].concat(keys)) this.map.delete(k); }
   async deleteAll() { this.map.clear(); }
   async setAlarm(t) { this.alarm = t; }

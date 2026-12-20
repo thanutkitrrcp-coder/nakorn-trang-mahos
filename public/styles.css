@@ -2204,3 +2204,10 @@ body.daylight .hw-mark.m0 i, body.daylight .hw-c.m0 { color: #be123c; }
 .hw-table { font-size: 12.5px; white-space: nowrap; }
 .hw-table td.hw-c { text-align: center; font-weight: 700; }
 .hw-table .hw-foot td { color: var(--text-2); border-top: 1px solid var(--line); }
+
+/* v5.18 (Phase 3): club athletes */
+.club-list { max-height: 52vh; }
+.club-list .ext-game-meta b small { font-weight: 400; color: var(--text-2); }
+.club-pin { font-size: 40px; font-weight: 800; letter-spacing: 0.3em; text-align: center; padding: 14px; margin: 8px 0; border-radius: 14px; border: 1px dashed var(--line-strong, #888); font-variant-numeric: tabular-nums; }
+.club-note { white-space: pre-wrap; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--bg-chip); margin: 0 0 8px; }
+.club-actions { flex-wrap: wrap; }

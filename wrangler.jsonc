@@ -12,6 +12,11 @@
       {
         "name": "MAHOS_ROOM",
         "class_name": "MahosRoom"
+      },
+      {
+        // v5.18 (Phase 3): athlete records, read by the teacher only
+        "name": "CLUB_STORE",
+        "class_name": "ClubStore"
       }
     ]
   },
@@ -19,6 +24,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["MahosRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["ClubStore"]
     }
   ],
   // v5.6 (L4/M4): Cloudflare Rate Limiting bindings (limit per IP per Cloudflare location).
@@ -39,6 +48,12 @@
       "name": "REPORT_LIMITER",
       "namespace_id": "5603",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      // v5.18: teacher sign-in / student PIN attempts, per IP
+      "name": "CLUB_LIMITER",
+      "namespace_id": "5604",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
   // Settings for Cloudflare Previews (non-production branch builds run `wrangler preview`).
@@ -50,6 +65,10 @@
         {
           "name": "MAHOS_ROOM",
           "class_name": "MahosRoom"
+        },
+        {
+          "name": "CLUB_STORE",
+          "class_name": "ClubStore"
         }
       ]
     },
@@ -68,6 +87,11 @@
         "name": "REPORT_LIMITER",
         "namespace_id": "5703",
         "simple": { "limit": 20, "period": 60 }
+      },
+      {
+        "name": "CLUB_LIMITER",
+        "namespace_id": "5704",
+        "simple": { "limit": 10, "period": 60 }
       }
     ]
   },

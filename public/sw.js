@@ -42,6 +42,8 @@ const CORE_ASSETS = [
   '/js/srs.js',
   '/js/homework.js',
   '/js/homework-ui.js',
+  '/js/club.js',
+  '/js/club-ui.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'

@@ -23,6 +23,7 @@ import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './
 import { openReviewModal } from './review-ui.js';
 import { journalTick, saveCurrentGame, openJournal } from './journal-ui.js';
 import { openHomeworkHub, openHomeworkLink, receiveResult } from './homework-ui.js';
+import { openClubLink, openClubTeacher, initClub } from './club-ui.js';
 import { openExtSetupModal, openExtResultModal, openExtScoreboard } from './ext-match.js';
 import { puzzleActive, renderPuzzleBar, bindPuzzleBar, onLocalMove, puzzleUndo, stopPuzzle, openPuzzleList, openPuzzleLink } from './puzzle-play.js';
 import {
@@ -596,6 +597,7 @@ export function leaveToHub() {
   $('#gameScreen').classList.add('hidden');
   $('#hubScreen').classList.remove('hidden');
   checkResumeCard();
+  initClub(); // v5.18: a device linked to the club sends its training record by itself
 }
 
 export function toggleTheme() {
@@ -712,6 +714,8 @@ function bindEvents() {
   $('#hubPuzzleBtn').onclick = openPuzzleList;
   $('#hubJournalBtn').onclick = openJournal;
   $('#hubHomeworkBtn').onclick = openHomeworkHub;
+  $('#hubClubBtn').onclick = openClubTeacher;      // v5.18: athletes (teacher only)
+  $('#hubClubLinkBtn').onclick = openClubLink;     // v5.18: student links this device with a PIN
   hooks.openHomework = openHomeworkHub;
   bindPuzzleBar();
   hooks.afterLocalMove = onLocalMove;

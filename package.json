@@ -1,12 +1,12 @@
 {
   "name": "nakorn-trang-mahos",
-  "version": "5.17.1",
+  "version": "5.18.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test tests/core.test.mjs tests/worker.test.mjs tests/ai.test.mjs tests/puzzle.test.mjs tests/ext.test.mjs tests/review.test.mjs tests/journal.test.mjs tests/srs.test.mjs tests/homework.test.mjs"
+    "test": "node --test tests/core.test.mjs tests/worker.test.mjs tests/ai.test.mjs tests/puzzle.test.mjs tests/ext.test.mjs tests/review.test.mjs tests/journal.test.mjs tests/srs.test.mjs tests/homework.test.mjs tests/club.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
