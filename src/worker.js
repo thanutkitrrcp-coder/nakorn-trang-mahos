@@ -14,6 +14,7 @@
 // ============================================================================
 import { DurableObject } from "cloudflare:workers";
 import * as Core from "../public/mahos-core.js";
+export { ClubStore } from "./club.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -48,7 +49,7 @@ function cleanPalette(v) {
 // Rate limiting (L4/M4): uses Cloudflare Rate Limiting bindings (CREATE_LIMITER / JOIN_LIMITER in
 // wrangler.jsonc) when available, otherwise falls back to a per-isolate in-memory window.
 const LIMIT_WINDOW_MS = 60 * 1000;
-const FALLBACK_LIMITS = { create: 15, join: 30, report: 20 };
+const FALLBACK_LIMITS = { create: 15, join: 30, report: 20, club: 10 };
 const memBuckets = new Map();
 
 function clientIp(request) {
@@ -71,7 +72,8 @@ function memoryRateLimit(key, max) {
 
 export async function checkRateLimit(env, kind, request) {
   const ip = clientIp(request);
-  const binding = kind === "create" ? env.CREATE_LIMITER : kind === "join" ? env.JOIN_LIMITER : env.REPORT_LIMITER;
+  const binding = kind === "create" ? env.CREATE_LIMITER : kind === "join" ? env.JOIN_LIMITER
+    : kind === "club" ? env.CLUB_LIMITER : env.REPORT_LIMITER;
   if (binding && typeof binding.limit === "function") {
     try {
       const { success } = await binding.limit({ key: kind + ":" + ip });
@@ -249,6 +251,17 @@ export default {
     if (path === "/api/report") {
       if (request.method !== "POST") return new Response(null, { status: 405 });
       return handleReport(request, env);
+    }
+
+    // v5.18 (Phase 3): club athlete records — one store for the club, read by the teacher only
+    if (path.startsWith("/api/club/")) {
+      if (!env.CLUB_STORE) return jsonResponse({ ok: false, message: "ระบบข้อมูลนักกีฬายังไม่เปิดใช้" }, 503);
+      // guessing passwords / PINs: per-IP limit on top of the store's own lockout
+      if (/^\/api\/club\/(login|setup|link)$/.test(path) && !(await checkRateLimit(env, "club", request))) {
+        return jsonResponse({ ok: false, message: "ลองถี่เกินไป กรุณารอสักครู่แล้วลองใหม่" }, 429);
+      }
+      const stub = env.CLUB_STORE.get(env.CLUB_STORE.idFromName("club"));
+      return stub.fetch(new Request("https://club.internal" + path + url.search, request));
     }
 
     // Create a new room

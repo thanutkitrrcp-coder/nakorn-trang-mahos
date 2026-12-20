@@ -179,7 +179,12 @@ export function openJournal() {
 
 function openGame(id, review) {
   const g = loadGames().find(x => x.id === id);
-  if (!g) return;
+  if (g) openGameRecord(g, review);
+}
+
+// v5.18: also used by the teacher to open a game an athlete sent to the club.
+export function openGameRecord(g, review) {
+  if (!g || typeof g.txt !== 'string') return;
   if (app.room.online) return toast('ออกจากห้องออนไลน์ก่อน แล้วค่อยเปิดเกมจากสมุด', 'err');
   let parsed;
   try { parsed = Core.parseTrainingText(g.txt); } catch (err) { return toast('เปิดเกมไม่สำเร็จ: ' + err.message, 'err'); }
