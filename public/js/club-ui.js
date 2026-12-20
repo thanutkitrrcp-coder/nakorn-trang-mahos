@@ -14,6 +14,7 @@ import { openGameRecord } from './journal-ui.js';
 const DEVICE_KEY = 'ntmto_club_device';   // { token, nickname, at, lastSync }
 const SENT_KEY = 'ntmto_club_sent';       // what the club already has (see club.js buildDelta)
 const TEACHER_KEY = 'ntmto_club_teacher'; // teacher session token on the teacher's device
+const REP_SEEN_KEY = 'ntmto_reports_seen'; // v5.19: newest report number the teacher has opened
 const SYNC_EVERY_MS = 2 * 60 * 1000;
 const BATCH = 40;                         // records per request for long lists
 
@@ -278,8 +279,10 @@ function openNewRecovery() {
 
 // ---------------------------------------------------------------- roster
 async function openRoster() {
-  const r = await tApi('GET', '/athletes?today=' + today());
+  const [r, rep] = await Promise.all([tApi('GET', '/athletes?today=' + today()), api('GET', '/reports', { token: tToken() })]);
   if (!r.ok) { if (!r.signedOut) toast(r.message || 'โหลดรายชื่อไม่สำเร็จ', 'err'); return; }
+  const seenSeq = Number(localStorage.getItem(REP_SEEN_KEY) || 0);
+  const newReps = rep.ok ? (rep.reports || []).filter(x => x.seq > seenSeq).length : 0;
   const list = r.athletes || [];
   const need = list.filter(a => !a.consent).length;
   openModal(`
@@ -288,6 +291,7 @@ async function openRoster() {
       นักกีฬาใส่ PIN ที่เมนู 🔗 เชื่อมกับชมรม แล้วผลการฝึกจะส่งมาเอง${hasRecovery ? '' : '<br><b>ยังไม่มีรหัสกู้คืน กด 🔑 รหัสกู้คืนใหม่ เพื่อใช้ตอนลืมรหัสผ่าน</b>'}${need ? `<br><b>${need} คนยังไม่มีใบยินยอมผู้ปกครอง จึงยังเชื่อมไม่ได้</b>` : ''}</p>
     <div class="pz-tools">
       <button id="clubAdd" class="btn btn-sm btn-live">+ เพิ่มนักกีฬา</button>
+      <button id="clubReports" class="btn btn-sm${newReps ? ' btn-danger' : ''}">⚠ รายงานปัญหา${newReps ? ` (ใหม่ ${newReps})` : ''}</button>
       <button id="clubConsentForm" class="btn btn-sm">🖨 ใบยินยอมผู้ปกครอง</button>
       <button id="clubExport" class="btn btn-sm">⬇ ดาวน์โหลดข้อมูลทั้งหมด</button>
       <button id="clubPwChange" class="btn btn-sm">เปลี่ยนรหัสผ่าน</button>
@@ -316,6 +320,7 @@ async function openRoster() {
     </div>`);
   $$('[data-ath]').forEach(b => { b.onclick = () => openAthlete(b.dataset.ath); });
   $('#clubAdd').onclick = () => openProfileForm(null);
+  $('#clubReports').onclick = openReports;
   $('#clubConsentForm').onclick = printConsentForm;
   $('#clubExport').onclick = exportAll;
   $('#clubPwChange').onclick = openPasswordChange;
@@ -463,6 +468,90 @@ async function openAthlete(id) {
 }
 
 // ---------------------------------------------------------------- tools
+// ================================================================= v5.19: error reports
+// Crashes caught on any phone (report.js) and notes typed with "แจ้งปัญหา" in the ⋮ menu.
+// Same message = one row with a count, so a class of 20 phones hitting one bug shows as one line.
+const KIND_TH = { error: 'แอปขัดข้อง', rejection: 'แอปขัดข้อง', boot_fail: 'เปิดแอปไม่ขึ้น', ws: 'การเชื่อมต่อ', sw: 'ออฟไลน์/แคช', feedback: 'แจ้งปัญหา', other: 'อื่น ๆ' };
+const TOPIC_TH = { stuck: 'กดแล้วค้าง', rules: 'กติกาผิด', connection: 'เน็ต/หลุด', screen: 'หน้าจอแสดงผิด', idea: 'ข้อเสนอแนะ', other: 'อื่น ๆ' };
+const ROLE_TH = { host: 'ครูเจ้าของห้อง', coach: 'ผู้ช่วยครู', player: 'ผู้เล่น', observer: 'ผู้ชม', local: 'เล่นในเครื่อง', joining: 'กำลังเข้าห้อง' };
+export function deviceLabel(ua = '') {
+  const os = /iPhone|iPad|iPod/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : 'อื่น ๆ';
+  const br = /Line\//.test(ua) ? 'LINE' : /FBAN|FBAV/.test(ua) ? 'Facebook' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
+  return br ? `${os} • ${br}` : os;
+}
+export function groupReports(list = []) {
+  const groups = new Map();
+  for (const r of list) {
+    const isNote = r.kind === 'feedback';
+    const k = isNote ? 'note:' + r.seq : (r.kind === 'rejection' ? 'error' : r.kind) + '|' + r.msg;
+    const g = groups.get(k) || { kind: r.kind, msg: r.msg, topic: r.topic, n: 0, first: r.at, last: r.at, lastSeq: r.seq, versions: new Set(), devices: new Set(), rooms: new Set(), roles: new Set(), sample: r };
+    g.n++;
+    if (r.at < g.first) g.first = r.at;
+    if (r.at > g.last) { g.last = r.at; g.lastSeq = r.seq; }
+    if (r.appVersion) g.versions.add(r.appVersion);
+    g.devices.add(deviceLabel(r.dev?.ua));
+    if (r.room) g.rooms.add(r.room);
+    if (r.role && ROLE_TH[r.role]) g.roles.add(ROLE_TH[r.role]);
+    groups.set(k, g);
+  }
+  return [...groups.values()].sort((a, b) => b.lastSeq - a.lastSeq);
+}
+
+async function openReports() {
+  const r = await tApi('GET', '/reports');
+  if (!r.ok) { if (!r.signedOut) toast(r.message || 'โหลดรายงานไม่สำเร็จ', 'err'); return; }
+  const list = r.reports || [];
+  const seenSeq = Number(localStorage.getItem(REP_SEEN_KEY) || 0);
+  localStorage.setItem(REP_SEEN_KEY, String(r.latest || 0));
+  const groups = groupReports(list);
+  const notes = groups.filter(g => g.kind === 'feedback');
+  const errs = groups.filter(g => g.kind !== 'feedback');
+  const row = (g) => {
+    const isNew = g.lastSeq > seenSeq;
+    const label = g.kind === 'feedback' ? (TOPIC_TH[g.topic] || 'แจ้งปัญหา') : (KIND_TH[g.kind] || 'อื่น ๆ');
+    const where = [
+      g.n > 1 ? `${g.n} ครั้ง` : '',
+      [...g.devices].slice(0, 3).join(' / '),
+      [...g.roles].slice(0, 2).join(', '),
+      g.rooms.size ? 'ห้อง ' + [...g.rooms].slice(0, 3).join(', ') : '',
+      g.versions.size ? 'v' + [...g.versions].slice(0, 2).join(', v') : ''
+    ].filter(Boolean).join(' • ');
+    return `<div class="ext-game">
+      <span class="ext-badge ${g.kind === 'feedback' ? 'res-N' : 'res-L'}">${escapeHtml(label)}</span>
+      <span class="ext-game-meta"><b>${isNew ? '🆕 ' : ''}${escapeHtml(g.msg)}</b>
+        <small>${escapeHtml(where)}</small><small>ล่าสุด ${escapeHtml(fmtDate(g.last))}${g.n > 1 ? ` (ครั้งแรก ${escapeHtml(fmtDate(g.first))})` : ''}</small></span>
+    </div>`;
+  };
+  openModal(`
+    <div class="modal-head"><h3>⚠ รายงานปัญหา (${list.length})</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
+    <p class="ai-modal-note">รวมสิ่งที่เครื่องของนักกีฬาและครูส่งมาเอง: แอปขัดข้อง เปิดแอปไม่ขึ้น เน็ตหลุด และข้อความจากปุ่ม "แจ้งปัญหา" ในเมนู ⋮
+      ไม่มีชื่อหรือรหัสผ่าน เก็บไว้ ${list.length ? `${list.length} รายการล่าสุด (สูงสุด 300)` : 'สูงสุด 300 รายการล่าสุด'}<br>
+      ถ้าต้องการให้ช่วยแก้ กด "คัดลอกส่งให้ผู้พัฒนา" แล้ววางในแชต</p>
+    <div class="pz-tools">
+      <button id="repBack" class="btn btn-sm">← รายชื่อ</button>
+      ${list.length ? '<button id="repCopy" class="btn btn-sm btn-live">📋 คัดลอกส่งให้ผู้พัฒนา</button><button id="repClear" class="btn btn-sm btn-danger">ล้างทั้งหมด</button>' : ''}
+    </div>
+    <div class="ext-games club-list">
+      ${list.length ? `
+        ${notes.length ? `<h4>ข้อความแจ้งปัญหา (${notes.length})</h4>${notes.map(row).join('')}` : ''}
+        ${errs.length ? `<h4>แอปรายงานเอง (${errs.length} เรื่อง)</h4>${errs.map(row).join('')}` : ''}`
+        : '<p class="pz-empty">ยังไม่มีรายงาน ดีมาก! ถ้าเด็กเจอปัญหา ให้กด ⋮ แล้ว "แจ้งปัญหา" ข้อความจะมาอยู่ที่นี่</p>'}
+    </div>`);
+  $('#repBack').onclick = openRoster;
+  if (!list.length) return;
+  $('#repCopy').onclick = async () => {
+    const text = 'รายงานปัญหา หมากฮอสนครตรัง (' + list.length + ' รายการ)\n' + JSON.stringify(list.slice(0, 60).map(({ dev, ...x }) => ({ ...x, device: deviceLabel(dev?.ua), ua: dev?.ua, screen: dev?.screen, net: dev?.net })), null, 1);
+    try { await navigator.clipboard.writeText(text); toast('คัดลอกแล้ว นำไปวางในแชตได้เลย', 'ok'); }
+    catch (_) { toast('คัดลอกไม่ได้ในเบราว์เซอร์นี้', 'err'); }
+  };
+  $('#repClear').onclick = async () => {
+    const btn = $('#repClear');
+    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'กดอีกครั้งเพื่อล้าง'; return; }
+    const d = await tApi('DELETE', '/reports');
+    if (d.ok) { toast('ล้างรายงานแล้ว', 'ok'); openReports(); }
+  };
+}
+
 async function exportAll() {
   const r = await tApi('GET', '/export');
   if (!r.ok) return toast(r.message || 'ดาวน์โหลดไม่สำเร็จ', 'err');

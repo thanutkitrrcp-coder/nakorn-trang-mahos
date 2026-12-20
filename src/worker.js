@@ -1,6 +1,7 @@
 // ============================================================================
 // NAKORN TRANG MAHOS TRAINING ONLINE — Cloudflare Worker + Durable Object v5.8.1
 // Phase 2.7: POST /api/report — client error reports logged to Cloudflare Workers Logs
+// v5.19: ...and a copy kept in the club store, so the teacher can read them in the app
 // Phase 2.6 Stabilization (see CHANGELOG-v5.6.md):
 //  - Server rebuilds every move tree from paths (TXT load, create, reset) — no trusted boards/ids
 //  - Safe ids/colors, strict ephemeral validation, token sent as first WS message
@@ -187,7 +188,7 @@ function isolateReportBudget() {
   return reportWindow.count <= REPORT_ISOLATE_MAX;
 }
 
-export async function handleReport(request, env) {
+export async function handleReport(request, env, ctx) {
   // Only accept reports from our own pages (browsers always send Origin on POST)
   const origin = request.headers.get("Origin");
   if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
@@ -207,6 +208,14 @@ export async function handleReport(request, env) {
   if (report.kind === "error" || report.kind === "rejection" || report.kind === "boot_fail") console.error(report);
   else if (report.kind === "feedback") console.log(report);
   else console.warn(report);
+  // v5.19: keep a copy for the teacher's "รายงานปัญหา" list (club store, teacher sign-in to read)
+  if (env.CLUB_STORE) {
+    const { tag, ...copy } = report;
+    const save = env.CLUB_STORE.get(env.CLUB_STORE.idFromName("club"))
+      .fetch(new Request("https://club.internal/_inbox/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(copy) }))
+      .catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(save); else await save;
+  }
   return new Response(null, { status: 204 });
 }
 
@@ -233,7 +242,7 @@ function jsonResponse(data, status = 200) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
 
@@ -250,12 +259,14 @@ export default {
     // Phase 2.7: client error reports (see handleReport)
     if (path === "/api/report") {
       if (request.method !== "POST") return new Response(null, { status: 405 });
-      return handleReport(request, env);
+      return handleReport(request, env, ctx);
     }
 
     // v5.18 (Phase 3): club athlete records — one store for the club, read by the teacher only
     if (path.startsWith("/api/club/")) {
       if (!env.CLUB_STORE) return jsonResponse({ ok: false, message: "ระบบข้อมูลนักกีฬายังไม่เปิดใช้" }, 503);
+      // v5.19: the report inbox is for this Worker only (handleReport), never for browsers
+      if (path.startsWith("/api/club/_")) return jsonResponse({ ok: false, message: "ไม่พบ" }, 404);
       // guessing passwords / PINs: per-IP limit on top of the store's own lockout
       if (/^\/api\/club\/(login|setup|link)$/.test(path) && !(await checkRateLimit(env, "club", request))) {
         return jsonResponse({ ok: false, message: "ลองถี่เกินไป กรุณารอสักครู่แล้วลองใหม่" }, 429);
