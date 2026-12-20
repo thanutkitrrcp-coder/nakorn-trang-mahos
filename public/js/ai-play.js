@@ -214,15 +214,17 @@ function renderExtBar(lv, ext) {
 }
 
 // ---------------------------------------------------------------- start / settings
-export function startAiGame({ level, side, ext = null }) {
+// v5.15: `from` = { board, turn } starts the game from that position instead of the opening.
+export function startAiGame({ level, side, ext = null, from = null }) {
   const humanSide = side === 'random' ? (Math.random() < 0.5 ? 'red' : 'black') : side;
   const lv = levelInfo(level);
+  const start = from && positionPlayable(from.board, from.turn) ? from : null;
   app.room.online = false;
   app.mode = 'practice';
   app.setupMode = false;
-  app.board = Core.initialBoard();
-  app.turn = 'red';
-  app.lines = { main: Core.newLine('main', 'แนวหลัก', app.board, 'red') };
+  app.board = start ? start.board.slice() : Core.initialBoard();
+  app.turn = start ? start.turn : 'red';
+  app.lines = { main: Core.newLine('main', 'แนวหลัก', app.board, app.turn) };
   app.activeLineId = 'main';
   app.pointer = -1;
   app.lastMove = null;
@@ -236,11 +238,11 @@ export function startAiGame({ level, side, ext = null }) {
   const other = ext ? String(ext.opponent || 'AI ภายนอก').slice(0, 40) : me;
   app.playerA = humanSide === 'red' ? other : cpu;
   app.playerB = humanSide === 'red' ? cpu : other;
-  app.title = ext ? `ทดสอบ: ระดับ ${lv.id} พบ ${other}` : `ฝึกเล่นกับคอมพิวเตอร์ ระดับ ${lv.id} ${lv.name}`;
-  app.goal = ext ? 'ทดสอบกับ AI ภายนอก' : 'ซ้อมกับคอมพิวเตอร์';
+  app.title = ext ? `ทดสอบ: ระดับ ${lv.id} พบ ${other}` : `ฝึกเล่นกับคอมพิวเตอร์ ระดับ ${lv.id} ${lv.name}${start ? ' (จากตำแหน่งที่ตั้งไว้)' : ''}`;
+  app.goal = ext ? 'ทดสอบกับ AI ภายนอก' : (start ? 'ซ้อมต่อจากตำแหน่งนี้กับคอมพิวเตอร์' : 'ซ้อมกับคอมพิวเตอร์');
   if (app.puzzle) app.puzzle.active = false;
   app.ai = { active: true, side: Core.opponent(humanSide), level: lv.id, thinkingKey: null, token: (app.ai?.token || 0) + 1, hints: 0,
-    ext: ext ? { opponent: other, savedId: null, prompted: false } : null };
+    fromPosition: !!start, ext: ext ? { opponent: other, savedId: null, prompted: false } : null };
   // The student's own pieces at the bottom of the screen (external match: our computer's pieces,
   // the side the teacher plays on the other program)
   app.flipped = ext ? app.ai.side === 'black' : humanSide === 'black';
@@ -253,11 +255,28 @@ export function stopAi() {
   document.body.classList.remove('vs-ai');
 }
 
-export function openAiSetupModal() {
+// A position the computer can play on: legal board, both sides have pieces, the side to move can move.
+export function positionPlayable(board, turn) {
+  if (!Core.validBoard(board) || !['red', 'black'].includes(turn)) return false;
+  if (!board.some(v => Core.sideOf(v) === 'red') || !board.some(v => Core.sideOf(v) === 'black')) return false;
+  return Core.sideHasMove(board, turn);
+}
+function isOpeningPosition(board, turn) {
+  const ini = Core.initialBoard();
+  return turn === 'red' && board.every((v, i) => v === ini[i]);
+}
+
+// v5.15: opts.from = { board, turn, label } offers "start from this position" (chosen by default).
+export function openAiSetupModal(opts = {}) {
   const inGame = aiActive() && app.screen === 'game';
   const prefs = loadPrefs();
   const cur = inGame ? app.ai.level : prefs.level;
-  const humanNow = inGame ? Core.opponent(app.ai.side) : prefs.side;
+  // The position on the board now (practice on this device), unless it is the normal opening.
+  const here = opts.from || (app.screen === 'game' && !app.room.online && !app.puzzle?.active && !app.setupMode
+    ? { board: app.board.slice(), turn: app.turn, label: 'ตำแหน่งบนกระดานตอนนี้' } : null);
+  const from = here && positionPlayable(here.board, here.turn) && !isOpeningPosition(here.board, here.turn) ? here : null;
+  const fromFirst = !!opts.from && !!from;
+  const humanNow = fromFirst ? from.turn : (inGame ? Core.opponent(app.ai.side) : prefs.side);
   openModal(`
     <div class="modal-head"><h3>${ico('robot')} เล่นกับคอมพิวเตอร์</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
     <p class="ai-modal-note">คอมพิวเตอร์คิดบนเครื่องนี้เอง ไม่ต้องใช้อินเทอร์เน็ต และไม่เก็บข้อมูลผู้เล่น (ระดับ 6 คิดตาละ 3-4 วินาที)</p>
@@ -276,19 +295,31 @@ export function openAiSetupModal() {
         <option value="random">สุ่ม</option>
       </select>
     </label>
+    ${from ? `<label class="ai-side-field">เริ่มจาก
+      <select id="aiFromSel" class="select">
+        <option value="start">กระดานเริ่มต้น</option>
+        <option value="here">${escapeHtml(from.label || 'ตำแหน่งบนกระดานตอนนี้')} (${from.turn === 'red' ? 'ฝ่าย A' : 'ฝ่าย B'} เดินต่อ)</option>
+      </select>
+    </label>` : ''}
     <div class="modal-actions">
-      ${inGame ? '<button id="aiKeepGo" class="btn">เปลี่ยนระดับ เล่นเกมนี้ต่อ</button>' : '<button class="btn close-modal">ยกเลิก</button>'}
+      ${inGame && !fromFirst ? '<button id="aiKeepGo" class="btn">เปลี่ยนระดับ เล่นเกมนี้ต่อ</button>' : '<button class="btn close-modal">ยกเลิก</button>'}
       <button id="aiStartGo" class="btn btn-live">${ico('play')} เริ่มเกมใหม่</button>
     </div>
   `);
   $('#aiSideSel').value = humanNow;
+  if ($('#aiFromSel')) {
+    $('#aiFromSel').value = fromFirst ? 'here' : 'start';
+    // from a position, the student usually plays the side whose turn it is
+    $('#aiFromSel').onchange = () => { if ($('#aiFromSel').value === 'here') $('#aiSideSel').value = from.turn; };
+  }
   const chosenLevel = () => Number(document.querySelector('input[name="aiLevel"]:checked')?.value) || cur;
   $('#aiStartGo').onclick = () => {
     const p = { level: chosenLevel(), side: $('#aiSideSel').value };
-    savePrefs(p);
+    const useHere = $('#aiFromSel')?.value === 'here';
+    if (!useHere) savePrefs(p);
     closeModal();
-    startAiGame(p);
-    toast(`เริ่มเกมกับคอมพิวเตอร์ระดับ ${p.level} แล้ว`, 'ok');
+    startAiGame({ ...p, from: useHere ? from : null });
+    toast(useHere ? `เล่นต่อจากตำแหน่งนี้กับคอมพิวเตอร์ระดับ ${p.level}` : `เริ่มเกมกับคอมพิวเตอร์ระดับ ${p.level} แล้ว`, 'ok');
   };
   if ($('#aiKeepGo')) $('#aiKeepGo').onclick = () => {
     const lv = levelInfo(chosenLevel());

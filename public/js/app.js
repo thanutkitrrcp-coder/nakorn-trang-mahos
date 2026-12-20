@@ -21,6 +21,7 @@ import {
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
 import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './ai-play.js';
 import { openReviewModal } from './review-ui.js';
+import { journalTick, saveCurrentGame, openJournal } from './journal-ui.js';
 import { openExtSetupModal, openExtResultModal, openExtScoreboard } from './ext-match.js';
 import { puzzleActive, renderPuzzleBar, bindPuzzleBar, onLocalMove, puzzleUndo, stopPuzzle, openPuzzleList, openPuzzleLink } from './puzzle-play.js';
 import {
@@ -278,6 +279,7 @@ export function renderAll(opts = {}) {
   updateBoardSize();
   if (!opts.skipBoard) renderBoard();
   aiTick(); // v5.9: the computer moves when it is its turn
+  journalTick(); // v5.15: keep a finished game in สมุดเกมของฉัน
   renderPuzzleBar(); // v5.10
 }
 
@@ -582,6 +584,7 @@ export function enterWorkspace() {
 }
 
 export function leaveToHub() {
+  saveCurrentGame({ leaving: true }); // v5.15: a game in progress is kept too
   stopAi();
   stopPuzzle();
   disconnectRoomWS(true);
@@ -705,6 +708,7 @@ function bindEvents() {
 
   $('#hubVsAiBtn').onclick = openAiSetupModal;
   $('#hubPuzzleBtn').onclick = openPuzzleList;
+  $('#hubJournalBtn').onclick = openJournal;
   bindPuzzleBar();
   hooks.afterLocalMove = onLocalMove;
   $('#aiHintBtn').onclick = showHint;

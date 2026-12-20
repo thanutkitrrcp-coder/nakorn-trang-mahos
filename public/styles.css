@@ -2174,3 +2174,10 @@ body.daylight .res-W { color: #047857; } body.daylight .res-D { color: #92400e; 
 .rv-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 body.daylight .rv-sev { color: #a86b00; }
 body.daylight .rv-best { color: #12884a; }
+
+/* ---------------------------------------------------------------- v5.15 game journal */
+.res-N { color: var(--text-2); }
+.jn-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 2px 0 6px; }
+.jn-levels { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.jn-lv { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-chip); }
+.jn-list { max-height: 50vh; overflow: auto; }

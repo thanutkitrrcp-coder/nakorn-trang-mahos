@@ -12,6 +12,8 @@ import { renderQrToCanvas } from './qr.js';
 import { openMakePuzzleModal, openPuzzleList } from './puzzle-play.js';
 import { openExtScoreboard } from './ext-match.js';
 import { openReviewModal } from './review-ui.js';
+import { openJournal } from './journal-ui.js';
+import { openAiSetupModal, positionPlayable } from './ai-play.js';
 import { renderBoard } from './board.js';
 import { playSound } from './audio.js';
 import { wsSend, createOnlineRoom, joinOnlineRoom } from './ws.js';
@@ -342,6 +344,8 @@ export function openMoreModal() {
       ${online ? row('mInvite', 'invite', 'เชิญนักเรียน / QR Code / Google Meet') : ''}
       ${online ? row('mMembers', 'users', `คนในห้อง (${app.room.participants.length})`) : ''}
       ${priv ? row('mSetup', 'setup', 'ตั้งกระดาน / ทำโจทย์ฝึก') : ''}
+      ${!online && !app.puzzle?.active && !app.ai?.ext ? row('mAiHere', 'robot', 'เล่นต่อกับคอมพิวเตอร์จากตำแหน่งนี้') : ''}
+      ${row('mJournal', 'file', 'สมุดเกมของฉัน / สำรองข้อมูลการฝึก')}
       ${!app.puzzle?.active || online ? row('mReview', 'bulb', 'ตรวจเกมนี้ หาตาที่พลาด (เก็บเป็นโจทย์ได้)') : ''}
       ${!online && !app.puzzle?.active ? row('mMakePuzzle', 'puzzle', 'บันทึกกระดานนี้เป็นโจทย์ / แชร์ QR') : ''}
       ${!online ? row('mPuzzles', 'puzzle', 'ฝึกโจทย์ (Puzzle Drill)') : ''}
@@ -386,6 +390,11 @@ export function openMoreModal() {
   $('#mTxt').onclick = () => { closeModal(); openTxtModal('export'); };
   if ($('#mMakePuzzle')) $('#mMakePuzzle').onclick = () => openMakePuzzleModal();
   if ($('#mReview')) $('#mReview').onclick = () => openReviewModal();
+  $('#mJournal').onclick = () => openJournal();
+  if ($('#mAiHere')) $('#mAiHere').onclick = () => {
+    if (!positionPlayable(app.board, app.turn)) return toast('ตำแหน่งนี้จบเกมแล้ว หรือฝ่ายที่ต้องเดินไม่มีตาเดิน', 'err');
+    openAiSetupModal({ from: { board: app.board.slice(), turn: app.turn, label: 'ตำแหน่งบนกระดานตอนนี้' } });
+  };
   if ($('#mPuzzles')) $('#mPuzzles').onclick = () => openPuzzleList();
   if ($('#mExt')) $('#mExt').onclick = () => openExtScoreboard();
   if ($('#mHints')) $('#mHints').onclick = () => {
