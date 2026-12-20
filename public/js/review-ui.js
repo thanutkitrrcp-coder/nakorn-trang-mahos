@@ -6,7 +6,7 @@
 // ============================================================================
 import * as Core from '/mahos-core.js';
 import { app, hooks, $, $$, toast, escapeHtml, openModal, closeModal, ico, viewLineId, PALETTES, activePalette, getSeatDisplayName } from './state.js';
-import { think, aiActive } from './ai-play.js';
+import { think, aiActive, openAiSetupModal } from './ai-play.js';
 import { reviewJobs, judgeReview, reviewSummary, reviewKey, mistakePuzzle, severityLabel, lossLabel, REVIEW_SPEEDS } from './review.js';
 import { addMyPuzzles, myPuzzleIds, startPuzzles } from './puzzle-play.js';
 
@@ -66,12 +66,12 @@ function findReview(key) {
 }
 
 // ---------------------------------------------------------------- entry point
-export function openReviewModal() {
+export function openReviewModal(opts = {}) {
   const why = blockedReason();
   if (why) return toast(why, 'err');
   const moves = lineMoves();
   if (moves.length < 2) return toast('ยังไม่มีตาเดินให้ตรวจ เล่นสักพักก่อน', 'err');
-  const def = defaultSide();
+  const def = ['red', 'black', 'both'].includes(opts?.side) ? opts.side : defaultSide();
   const sideOpt = (v, label) => `<label class="fb-topic"><input type="radio" name="rvSide" value="${v}"${v === def ? ' checked' : ''}> ${label}</label>`;
   openModal(`
     <div class="modal-head"><h3>${ico('bulb')} ตรวจเกมนี้</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
@@ -203,6 +203,7 @@ function showResult(rec) {
             <small>${escapeHtml(lossLabel(m))}</small>
             <span class="rv-btns">
               ${canBoard ? `<button class="btn btn-sm" data-rvsee="${m.ply}">ดูบนกระดาน</button>` : ''}
+              ${canBoard ? `<button class="btn btn-sm" data-rvplay="${i}">เล่นจากตรงนี้กับคอมพิวเตอร์</button>` : ''}
               ${puzzles[i] ? `<button class="btn btn-sm${kept.has(puzzles[i].id) ? '' : ' btn-coach'}" data-rvkeep="${i}"${kept.has(puzzles[i].id) ? ' disabled' : ''}>${kept.has(puzzles[i].id) ? '✓ เก็บเป็นโจทย์แล้ว' : 'เก็บเป็นโจทย์'}</button>` : ''}
             </span>
           </div>
@@ -214,6 +215,13 @@ function showResult(rec) {
     </div>
   `);
   $$('[data-rvsee]').forEach(b => { b.onclick = () => seeOnBoard(Number(b.dataset.rvsee)); });
+  $$('[data-rvplay]').forEach(b => {
+    b.onclick = () => {
+      const m = ms[Number(b.dataset.rvplay)];
+      const board = typeof m.board === 'string' ? m.board.split('').map(Number) : m.board.slice();
+      openAiSetupModal({ from: { board, turn: m.side, label: `ตำแหน่งก่อนตาที่ ${m.moveNo}` } });
+    };
+  });
   $$('[data-rvkeep]').forEach(b => {
     b.onclick = () => {
       const p = puzzles[Number(b.dataset.rvkeep)];

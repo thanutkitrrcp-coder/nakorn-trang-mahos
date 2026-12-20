@@ -21,6 +21,8 @@ import {
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
 import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './ai-play.js';
 import { openReviewModal } from './review-ui.js';
+import { journalTick, saveCurrentGame, openJournal } from './journal-ui.js';
+import { openHomeworkHub, openHomeworkLink, receiveResult } from './homework-ui.js';
 import { openExtSetupModal, openExtResultModal, openExtScoreboard } from './ext-match.js';
 import { puzzleActive, renderPuzzleBar, bindPuzzleBar, onLocalMove, puzzleUndo, stopPuzzle, openPuzzleList, openPuzzleLink } from './puzzle-play.js';
 import {
@@ -278,6 +280,7 @@ export function renderAll(opts = {}) {
   updateBoardSize();
   if (!opts.skipBoard) renderBoard();
   aiTick(); // v5.9: the computer moves when it is its turn
+  journalTick(); // v5.15: keep a finished game in สมุดเกมของฉัน
   renderPuzzleBar(); // v5.10
 }
 
@@ -582,6 +585,7 @@ export function enterWorkspace() {
 }
 
 export function leaveToHub() {
+  saveCurrentGame({ leaving: true }); // v5.15: a game in progress is kept too
   stopAi();
   stopPuzzle();
   disconnectRoomWS(true);
@@ -705,6 +709,9 @@ function bindEvents() {
 
   $('#hubVsAiBtn').onclick = openAiSetupModal;
   $('#hubPuzzleBtn').onclick = openPuzzleList;
+  $('#hubJournalBtn').onclick = openJournal;
+  $('#hubHomeworkBtn').onclick = openHomeworkHub;
+  hooks.openHomework = openHomeworkHub;
   bindPuzzleBar();
   hooks.afterLocalMove = onLocalMove;
   $('#aiHintBtn').onclick = showHint;
@@ -1054,6 +1061,18 @@ async function boot() {
     mode: app.mode,
     screen: app.screen
   }), Core.APP_VERSION);
+
+  // v5.17: homework from the teacher (?hw=...) and a student's result opened on the teacher's device (?hwr=...)
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('hw')) {
+    history.replaceState(null, '', location.pathname);
+    if (openHomeworkLink(qs.get('hw'))) return;
+  }
+  if (qs.get('hwr')) {
+    history.replaceState(null, '', location.pathname);
+    receiveResult(qs.get('hwr'));
+    return;
+  }
 
   // v5.10: a puzzle link from a teacher (?pz=...) opens Puzzle Drill straight away
   const pzCode = new URLSearchParams(location.search).get('pz');

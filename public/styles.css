@@ -2109,9 +2109,9 @@ details.pz-set > summary { list-style: none; cursor: pointer; display: grid; gri
 details.pz-set > summary::-webkit-details-marker { display: none; }
 details.pz-set > summary b::before { content: '▸ '; color: var(--text-2); }
 details.pz-set[open] > summary b::before { content: '▾ '; }
-details.pz-set .pz-desc { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); }
-details.pz-set .pz-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
-details.pz-set .pz-bar i { display: block; height: 100%; background: #2ef2b0; }
+details.pz-set .pz-desc, .pz-daily .pz-desc { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); }
+details.pz-set .pz-bar, .pz-daily .pz-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
+details.pz-set .pz-bar i, .pz-daily .pz-bar i { display: block; height: 100%; background: #2ef2b0; }
 details.pz-set[open] .pz-grid { margin-top: 8px; }
 
 /* ===================== v5.13 external test match (ทดสอบกับ AI ภายนอก) ===================== */
@@ -2174,3 +2174,33 @@ body.daylight .res-W { color: #047857; } body.daylight .res-D { color: #92400e; 
 .rv-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 body.daylight .rv-sev { color: #a86b00; }
 body.daylight .rv-best { color: #12884a; }
+
+/* ---------------------------------------------------------------- v5.16 daily set */
+.pz-daily { display: grid; gap: 6px; font-size: 13px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; border: 1px solid #38e8ff66;
+  background: linear-gradient(135deg, rgba(56,232,255,.12), rgba(255,209,92,.10)); }
+.pz-streak { color: #ffd15c; }
+body.daylight .pz-streak { color: #a86b00; }
+
+/* ---------------------------------------------------------------- v5.15 game journal */
+.res-N { color: var(--text-2); }
+.jn-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 2px 0 6px; }
+.jn-levels { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.jn-lv { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-chip); }
+.jn-list { max-height: 50vh; overflow: auto; }
+
+/* ---------------------------------------------------------------- v5.17 homework + team book */
+.hw-marks { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 10px; }
+.hw-mark { display: inline-grid; place-items: center; width: 34px; height: 38px; border-radius: 9px; font-size: 12px; border: 1px solid var(--line); background: var(--bg-chip); line-height: 1.1; }
+.hw-mark i { font-style: normal; font-weight: 700; }
+.hw-mark.m2 i, .hw-c.m2 { color: #34d399; }
+.hw-mark.m1 i, .hw-c.m1 { color: #fbbf24; }
+.hw-mark.m0 i, .hw-c.m0 { color: #fb7185; }
+body.daylight .hw-mark.m2 i, body.daylight .hw-c.m2 { color: #047857; }
+body.daylight .hw-mark.m1 i, body.daylight .hw-c.m1 { color: #92400e; }
+body.daylight .hw-mark.m0 i, body.daylight .hw-c.m0 { color: #be123c; }
+.hw-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.hw-range label { display: grid; gap: 4px; font-size: 13px; }
+.hw-table-wrap { overflow-x: auto; max-height: 52vh; }
+.hw-table { font-size: 12.5px; white-space: nowrap; }
+.hw-table td.hw-c { text-align: center; font-weight: 700; }
+.hw-table .hw-foot td { color: var(--text-2); border-top: 1px solid var(--line); }

@@ -41,6 +41,7 @@ export const hooks = {
   afterLocalMove: () => {},
   extResult: () => {},
   navigateTo: () => {},
+  openHomework: () => {},
   gameControls: () => ({})
 };
 
