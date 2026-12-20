@@ -165,6 +165,8 @@ export function renderAiBar() {
   bar.classList.toggle('ext-bar', !!ext);
   $('#extResultBtn')?.classList.toggle('hidden', !ext);
   $('#aiLevelBtn').classList.toggle('hidden', !!ext);
+  // v5.14: after a game against the computer, check it for mistakes
+  $('#aiReviewBtn')?.classList.toggle('hidden', !on || !!ext || app.status === 'playing' || app.setupMode || app.pointer < 1);
   if (!on) return;
   const lv = levelInfo(app.ai.level);
   if (ext) return renderExtBar(lv, ext);

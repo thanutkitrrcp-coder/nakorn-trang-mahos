@@ -2148,3 +2148,29 @@ body.daylight .res-W { color: #047857; } body.daylight .res-D { color: #92400e; 
 .ext-actions { flex-wrap: wrap; }
 .ext-progress { height: 10px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; }
 .ext-progress i { display: block; height: 100%; background: linear-gradient(90deg, #38e8ff, #ffd15c); transition: width .3s; }
+
+/* ---------------------------------------------------------------- v5.14 game review */
+.rv-sums { display: grid; gap: 6px; margin-bottom: 8px; }
+.rv-sum { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-chip); }
+.rv-sum small { grid-column: 1 / -1; color: var(--text-2); }
+.rv-acc { font-weight: 700; font-size: 13px; padding: 1px 8px; border-radius: 999px; }
+.rv-acc.good { color: #0b3d22; background: #5be39a; }
+.rv-acc.mid { color: #3d2c00; background: #ffd15c; }
+.rv-acc.low { color: #fff; background: #e5484d; }
+.rv-list { display: grid; gap: 8px; max-height: 52vh; overflow: auto; padding-right: 2px; }
+.rv-item { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-left: 4px solid #ffd15c; border-radius: 12px; background: var(--bg-chip); }
+.rv-item.blunder { border-left-color: #ff4d6d; }
+.rv-board { width: 104px; height: 104px; border-radius: 8px; display: block; }
+.rv-board .rv-light { fill: #e9dcc0; }
+.rv-board .rv-dark { fill: #4a5568; }
+.rv-board polyline { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .95; }
+.rv-board .rv-played { stroke: #ff4d6d; stroke-dasharray: 3 2; }
+.rv-board .rv-bestline { stroke: #22d36b; }
+.rv-meta { display: grid; gap: 3px; font-size: 13px; min-width: 0; }
+.rv-meta small { color: var(--text-2); }
+.rv-sev { color: #ffd15c; }
+.rv-item.blunder .rv-sev { color: #ff6b81; }
+.rv-best { color: #22d36b; }
+.rv-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+body.daylight .rv-sev { color: #a86b00; }
+body.daylight .rv-best { color: #12884a; }

@@ -15,7 +15,7 @@ function cleanText(s, max) {
 }
 
 // Checks every move with the referee. Returns a clean puzzle or throws a Thai message.
-export function makePuzzle({ id, title, goal, hint, board, turn, solution, level, source }) {
+export function makePuzzle({ id, title, goal, hint, board, turn, solution, level, source, alts }) {
   if (!Core.validBoard(board)) throw new Error('ตำแหน่งกระดานของโจทย์ไม่ถูกต้อง');
   const side = turn === 'black' ? 'black' : 'red';
   const paths = (Array.isArray(solution) ? solution : []).slice(0, MAX_SOLUTION_PLIES);
@@ -28,7 +28,11 @@ export function makePuzzle({ id, title, goal, hint, board, turn, solution, level
     b = v.board; t = v.turnAfter;
     boards.push(b);
   }
-  return {
+  // v5.14: a one-move puzzle (made from a game mistake) may accept other moves that are just as good
+  const okAlts = paths.length === 1 && Array.isArray(alts)
+    ? alts.filter(a => Array.isArray(a) && Core.validateCompleteMove(board, side, a).ok).slice(0, 12).map(a => a.slice())
+    : [];
+  const out = {
     id: String(id || puzzleId(board, side, paths)),
     title: cleanText(title, TEXT_MAX.title) || 'โจทย์ของครู',
     goal: cleanText(goal, TEXT_MAX.goal) || defaultGoal(side),
@@ -40,6 +44,8 @@ export function makePuzzle({ id, title, goal, hint, board, turn, solution, level
     level: Number.isInteger(level) && level >= 1 && level <= 9 ? level : (paths.length <= 1 ? 1 : (paths.length <= 3 ? 2 : 3)),
     source: source || 'teacher'
   };
+  if (okAlts.length) out.alts = okAlts;
+  return out;
 }
 
 // Stable short id from the position and answer, so the same puzzle saved twice is kept once.
@@ -62,7 +68,8 @@ export function checkStep(p, step, path) {
   const turn = step % 2 === 0 ? p.turn : Core.opponent(p.turn);
   const v = Core.validateCompleteMove(before, turn, path);
   if (!v.ok) return { ok: false, illegal: true, message: v.message };
-  const same = Core.samePath(path, expected) || v.board.every((x, i) => x === p.boards[step + 1][i]);
+  const same = Core.samePath(path, expected) || v.board.every((x, i) => x === p.boards[step + 1][i]) ||
+    (step === 0 && Array.isArray(p.alts) && p.alts.some(a => Core.samePath(a, path)));
   return { ok: same, done: same && step + 1 >= p.solution.length };
 }
 

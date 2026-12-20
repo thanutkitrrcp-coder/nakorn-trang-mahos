@@ -35,6 +35,8 @@ const CORE_ASSETS = [
   '/js/puzzle.js',
   '/js/puzzle-play.js',
   '/js/puzzles-builtin.js',
+  '/js/review.js',
+  '/js/review-ui.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'
