@@ -20,6 +20,7 @@ import {
 } from './ws.js';
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
 import { aiTick, aiActive, aiUndo, showHint, openAiSetupModal, stopAi } from './ai-play.js';
+import { openReviewModal } from './review-ui.js';
 import { openExtSetupModal, openExtResultModal, openExtScoreboard } from './ext-match.js';
 import { puzzleActive, renderPuzzleBar, bindPuzzleBar, onLocalMove, puzzleUndo, stopPuzzle, openPuzzleList, openPuzzleLink } from './puzzle-play.js';
 import {
@@ -677,6 +678,7 @@ function setupPWA() {
 
 // ================= WIRE HOOKS & BIND EVENTS =================
 hooks.renderAll = renderAll;
+hooks.navigateTo = navigateTo;
 hooks.gameControls = gameControls;
 hooks.renderHistory = renderHistory;
 hooks.renderClocks = renderClocks;
@@ -708,6 +710,7 @@ function bindEvents() {
   $('#aiHintBtn').onclick = showHint;
   $('#aiLevelBtn').onclick = openAiSetupModal;
   $('#extResultBtn').onclick = openExtResultModal;
+  $('#aiReviewBtn').onclick = openReviewModal;
   $('#hubExtBtn').onclick = () => (loadExtCount() ? openExtScoreboard() : openExtSetupModal());
   $('#hubStartCoachBtn').onclick = () => {
     stopAi(); stopPuzzle();

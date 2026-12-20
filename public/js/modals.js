@@ -11,6 +11,7 @@ import {
 import { renderQrToCanvas } from './qr.js';
 import { openMakePuzzleModal, openPuzzleList } from './puzzle-play.js';
 import { openExtScoreboard } from './ext-match.js';
+import { openReviewModal } from './review-ui.js';
 import { renderBoard } from './board.js';
 import { playSound } from './audio.js';
 import { wsSend, createOnlineRoom, joinOnlineRoom } from './ws.js';
@@ -341,6 +342,7 @@ export function openMoreModal() {
       ${online ? row('mInvite', 'invite', 'เชิญนักเรียน / QR Code / Google Meet') : ''}
       ${online ? row('mMembers', 'users', `คนในห้อง (${app.room.participants.length})`) : ''}
       ${priv ? row('mSetup', 'setup', 'ตั้งกระดาน / ทำโจทย์ฝึก') : ''}
+      ${!app.puzzle?.active || online ? row('mReview', 'bulb', 'ตรวจเกมนี้ หาตาที่พลาด (เก็บเป็นโจทย์ได้)') : ''}
       ${!online && !app.puzzle?.active ? row('mMakePuzzle', 'puzzle', 'บันทึกกระดานนี้เป็นโจทย์ / แชร์ QR') : ''}
       ${!online ? row('mPuzzles', 'puzzle', 'ฝึกโจทย์ (Puzzle Drill)') : ''}
       ${!online ? row('mExt', 'robot', 'ทดสอบกับ AI ภายนอก / ตารางคะแนน') : ''}
@@ -383,6 +385,7 @@ export function openMoreModal() {
   if ($('#mSetup')) $('#mSetup').onclick = () => { closeModal(); hooks.toggleSetupMode(); };
   $('#mTxt').onclick = () => { closeModal(); openTxtModal('export'); };
   if ($('#mMakePuzzle')) $('#mMakePuzzle').onclick = () => openMakePuzzleModal();
+  if ($('#mReview')) $('#mReview').onclick = () => openReviewModal();
   if ($('#mPuzzles')) $('#mPuzzles').onclick = () => openPuzzleList();
   if ($('#mExt')) $('#mExt').onclick = () => openExtScoreboard();
   if ($('#mHints')) $('#mHints').onclick = () => {

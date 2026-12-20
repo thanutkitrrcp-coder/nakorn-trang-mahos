@@ -14,6 +14,8 @@ import { fromBuiltin, checkStep, puzzleFromLines, encodePuzzles, decodePuzzles, 
 
 const SAVED_KEY = 'ntmto_puzzles';      // teacher puzzles received on this device
 const SOLVED_KEY = 'ntmto_puzzles_done'; // ids solved on this device
+const MINE_KEY = 'ntmto_mypuzzles';      // v5.14: mistakes from the student's own games
+const MINE_MAX = 150;
 const REPLY_MS = 650;
 const levelName = (lv) => `ระดับ ${lv} ${PUZZLE_LEVELS[lv]?.name || ''}`.trim();
 
@@ -41,6 +43,33 @@ export function addSavedPuzzles(list) {
   for (const p of list) if (!saved.some(s => s.id === p.id)) saved.push(p);
   storeSaved(saved);
 }
+// ---------------------------------------------------------------- v5.14 puzzles from my games
+export function loadMine() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MINE_KEY) || '[]');
+    return raw.map(x => { try { return makePuzzle({ ...x, source: 'mine' }); } catch (_) { return null; } }).filter(Boolean);
+  } catch (_) { return []; }
+}
+function storeMine(list) {
+  try {
+    localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(-MINE_MAX).map(p => ({
+      id: p.id, title: p.title, goal: p.goal, hint: p.hint, board: p.board, turn: p.turn, solution: p.solution, alts: p.alts
+    }))));
+    return true;
+  } catch (_) { toast('บันทึกโจทย์ในเครื่องไม่ได้ (พื้นที่เต็ม)', 'err'); return false; }
+}
+// Returns how many were new.
+export function addMyPuzzles(list) {
+  const mine = loadMine();
+  let added = 0;
+  for (const p of list) if (!mine.some(s => s.id === p.id)) { mine.push(p); added++; }
+  if (added && !storeMine(mine)) return 0;
+  return added;
+}
+export function myPuzzleIds() {
+  return new Set(loadMine().map(p => p.id));
+}
+
 function solvedSet() {
   try { return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY) || '[]')); } catch (_) { return new Set(); }
 }
@@ -285,6 +314,7 @@ export function openPuzzleList() {
   const done = solvedSet();
   const all = builtinList();
   const saved = loadSaved();
+  const mine = loadMine();
   let openedOne = false;
   const levelBlock = (lv) => {
     const list = all.filter(p => p.level === lv);
@@ -304,6 +334,15 @@ export function openPuzzleList() {
   openModal(`
     <div class="modal-head"><h3>${ico('puzzle')} ฝึกโจทย์</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
     <p class="ai-modal-note">โจทย์ ${all.length} ข้อ ${levels.length} ระดับ แก้ทีละข้อ เดินผิดจะย้อนให้ลองใหม่ ขอคำใบ้หรือดูเฉลยได้ ทำงานได้แบบไม่มีเน็ต</p>
+    <div class="pz-set">
+      <div class="pz-set-head"><b>โจทย์จากเกมของฉัน</b><small>${mine.length ? `${mine.length} ข้อ • ทำแล้ว ${mine.filter(p => done.has(p.id)).length}` : 'ยังไม่มี'}</small></div>
+      ${mine.length ? `<div class="pz-grid">${mine.map((p, i) => `<button class="pz-cell${done.has(p.id) ? ' done' : ''}" data-pzm="${i}" title="${escapeHtml(p.title)}">${i + 1}</button>`).join('')}</div>` :
+        '<small class="pz-empty">ตรวจเกมที่เล่นจบแล้ว (เมนู ⋮ → ตรวจเกมนี้) ตาที่พลาดจะมาเป็นโจทย์ให้ฝึกตรงนี้</small>'}
+      ${mine.length ? `<div class="pz-tools">
+        <button id="pzMineGo" class="btn btn-sm btn-live">ฝึกข้อที่ยังไม่ได้ทำ</button>
+        <button id="pzMineClear" class="btn btn-sm btn-danger">ลบโจทย์จากเกมของฉัน</button>
+      </div>` : ''}
+    </div>
     ${levels.map(levelBlock).join('')}
     <div class="pz-set">
       <div class="pz-set-head"><b>โจทย์จากครู</b><small>${saved.length ? `${saved.length} ข้อในเครื่องนี้` : 'ยังไม่มี'}</small></div>
@@ -321,6 +360,18 @@ export function openPuzzleList() {
     closeModal();
     startPuzzles(list, list.indexOf(p), levelName(p.level));
   });
+  $$('[data-pzm]').forEach(b => b.onclick = () => { closeModal(); startPuzzles(mine, Number(b.dataset.pzm), 'โจทย์จากเกมของฉัน'); });
+  if ($('#pzMineGo')) $('#pzMineGo').onclick = () => {
+    const todo = mine.filter(p => !done.has(p.id));
+    closeModal();
+    if (!todo.length) { toast('ทำครบทุกข้อแล้ว เริ่มทวนจากข้อแรก', 'ok'); return startPuzzles(mine, 0, 'โจทย์จากเกมของฉัน'); }
+    startPuzzles(todo, 0, 'โจทย์จากเกมของฉัน (ยังไม่ได้ทำ)');
+  };
+  if ($('#pzMineClear')) $('#pzMineClear').onclick = () => {
+    storeMine([]);
+    toast('ลบโจทย์จากเกมของฉันแล้ว', 'ok');
+    openPuzzleList();
+  };
   $$('[data-pzs]').forEach(b => b.onclick = () => { closeModal(); startPuzzles(saved, Number(b.dataset.pzs), 'โจทย์จากครู'); });
   $('#pzImportBtn').onclick = openImportTxt;
   if ($('#pzShareAllBtn')) $('#pzShareAllBtn').onclick = () => openShareModal(saved);
