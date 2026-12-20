@@ -184,3 +184,23 @@ test('setup code works once; the recovery code resets the password and is replac
   assert.equal(st.data.hasRecovery, true);
   assert.equal((await call(store, 'GET', '/status')).data.hasRecovery, undefined);
 });
+
+test('v5.19: error reports are kept for the teacher only, newest first, capped', async () => {
+  const { MAX_REPORTS } = await import('../src/club.js');
+  const { store } = newStore();
+  const t = await teacher(store);
+  const post = (body) => store.fetch(new Request('https://club.internal/_inbox/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  assert.equal((await post({ kind: 'error', msg: 'boom', appVersion: '5.19.0', dev: { ua: 'Mozilla/5.0 (Linux; Android 13) Chrome/120' } })).status, 200);
+  await post({ kind: 'feedback', msg: 'กดเดินแล้วค้าง', topic: 'stuck' });
+  assert.equal((await call(store, 'GET', '/reports')).status, 401);
+  const r = await call(store, 'GET', '/reports', { token: t });
+  assert.equal(r.data.latest, 2);
+  assert.deepEqual(r.data.reports.map(x => x.msg), ['กดเดินแล้วค้าง', 'boom']);
+  for (let i = 0; i < MAX_REPORTS + 5; i++) await post({ kind: 'ws', msg: 'drop ' + i });
+  const r2 = await call(store, 'GET', '/reports', { token: t });
+  assert.equal(r2.data.reports.length, MAX_REPORTS);
+  assert.equal(r2.data.reports[0].msg, 'drop ' + (MAX_REPORTS + 4));
+  assert.equal((await call(store, 'DELETE', '/reports')).status, 401);
+  assert.equal((await call(store, 'DELETE', '/reports', { token: t })).data.ok, true);
+  assert.equal((await call(store, 'GET', '/reports', { token: t })).data.reports.length, 0);
+});

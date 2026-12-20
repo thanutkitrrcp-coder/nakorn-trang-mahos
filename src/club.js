@@ -7,6 +7,8 @@
 //   pin:<sha256>    → athlete id
 //   dev:<sha256>    { athId, at, lastSync }         a student's device linked with the PIN
 //   d:<id>:<key>    training record of one athlete (see public/js/club.js SYNC_KEYS)
+//   rep:<seq>       v5.19: a copy of an error report / "แจ้งปัญหา" note (newest MAX_REPORTS kept)
+//   repSeq          number of the newest report
 // Students' devices can only WRITE their own record (with the device token they got for the PIN).
 // Every read goes through a teacher session. Nothing here is logged.
 // ============================================================================
@@ -35,6 +37,8 @@ const FAIL_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_FAILS = 8;            // per 15 min for the whole club
 const MAX_PIN_FAILS = 25;             // per 15 min for the whole club
 const MAX_BODY = SYNC_MAX_BYTES + 4096;
+export const MAX_REPORTS = 300;       // v5.19: newest error reports kept for the teacher
+const repKey = (n) => "rep:" + String(n).padStart(10, "0");
 
 const enc = new TextEncoder();
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -167,6 +171,17 @@ export class ClubStore extends DurableObject {
     const path = url.pathname.replace(/^\/api\/club/, "") || "/";
     const method = request.method;
     const st = this.ctx.storage;
+
+    // ---------- v5.19: error reports from the Worker (never reachable from outside, see worker.js) ----------
+    if (path === "/_inbox/report" && method === "POST") {
+      const { body, tooBig } = await readJson(request);
+      if (tooBig || !body.kind) return fail("bad", 400);
+      const seq = ((await st.get("repSeq")) || 0) + 1;
+      const rep = { ...body, seq, at: new Date().toISOString() };
+      await st.put({ repSeq: seq, [repKey(seq)]: rep });
+      if (seq > MAX_REPORTS) await st.delete(repKey(seq - MAX_REPORTS));
+      return json({ ok: true, seq });
+    }
 
     // ---------- open to everyone ----------
     if (path === "/status" && method === "GET") {
@@ -337,6 +352,18 @@ export class ClubStore extends DurableObject {
       const a = { id: newAthleteId(), createdAt: new Date().toISOString(), consent: null, devices: 0, lastSync: "", ...r.profile };
       const pin = await this.setPin(a);
       return json({ ok: true, athlete: this.publicAthlete(a), pin });
+    }
+
+    // v5.19: error reports and "แจ้งปัญหา" notes, newest first (teacher only)
+    if (path === "/reports" && method === "GET") {
+      const map = await st.list({ prefix: "rep:" });
+      const reports = [...map.values()].reverse();
+      return json({ ok: true, latest: (await st.get("repSeq")) || 0, reports });
+    }
+    if (path === "/reports" && method === "DELETE") {
+      const map = await st.list({ prefix: "rep:" });
+      if (map.size) await st.delete([...map.keys()]);
+      return json({ ok: true });
     }
 
     if (path === "/export" && method === "GET") {

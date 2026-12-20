@@ -652,3 +652,22 @@ test('v5.17.1: someone who closes the app drops off the list after a minute, and
   await connect(room, ctx, ob.token); // phone wakes up: same membership, back on the list
   assert.ok(names().includes('คนดู'));
 });
+
+test('v5.19: a report is also copied to the club store; browsers cannot reach the store inbox', async () => {
+  const seen = [];
+  const env = { CLUB_STORE: { idFromName: (n) => n, get: () => ({ fetch: async (req) => { seen.push({ url: req.url, body: await req.text() }); return new Response('{"ok":true}'); } }) } };
+  const waits = [];
+  const { res } = await captureConsole(() => Worker.default.fetch(reportReq({ kind: 'feedback', topic: 'stuck', msg: 'กระดานค้าง', v: '5.19.0' }), env, { waitUntil: (p) => waits.push(p) }));
+  assert.equal(res.status, 204);
+  await Promise.all(waits);
+  assert.equal(seen.length, 1);
+  assert.equal(new URL(seen[0].url).pathname, '/_inbox/report');
+  const copy = JSON.parse(seen[0].body);
+  assert.equal(copy.msg, 'กระดานค้าง');
+  assert.equal(copy.topic, 'stuck');
+  assert.equal(copy.tag, undefined);
+  seen.length = 0;
+  const r = await Worker.default.fetch(new Request('https://x.test/api/club/_inbox/report', { method: 'POST', body: '{"kind":"error","msg":"fake"}' }), env, {});
+  assert.equal(r.status, 404);
+  assert.equal(seen.length, 0);
+});
