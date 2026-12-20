@@ -105,7 +105,7 @@ test('deleting an athlete removes every key about them', async () => {
   const link = await call(store, 'POST', '/link', { body: { pin: a.pin } });
   await call(store, 'POST', '/sync', { token: link.data.token, body: { data: { ntmto_games: [{ id: 'G1', at: '2026-01-01' }] } } });
   assert.equal((await call(store, 'DELETE', '/athletes/' + a.athlete.id, { token: t })).data.ok, true);
-  const left = [...ctx.storage.map.keys()].filter(k => !['teacher', 'sessions', 'fails'].includes(k));
+  const left = [...ctx.storage.map.keys()].filter(k => !['teacher', 'sessions', 'fails', 'usedSetup'].includes(k));
   assert.deepEqual(left, []);
 });
 
@@ -159,4 +159,28 @@ test('athleteSummary: games, puzzle levels, reviews, streak', () => {
   assert.equal(s.reviews.avg, 80);
   assert.equal(s.streak, 4);
   assert.equal(s.active14, 2);
+});
+
+test('setup code works once; the recovery code resets the password and is replaced each time', async () => {
+  const { store } = newStore();
+  const first = await call(store, 'POST', '/setup', { body: { code: CODE, password: 'kru-secret-1' } });
+  assert.equal(first.data.ok, true);
+  assert.match(first.data.recoveryCode, /^([A-HJ-NP-Z2-9]{4}-){5}[A-HJ-NP-Z2-9]{4}$/);
+  // the setup code is retired
+  assert.equal((await call(store, 'POST', '/setup', { body: { code: CODE, password: 'attacker-pw' } })).status, 403);
+  assert.equal((await call(store, 'POST', '/login', { body: { password: 'kru-secret-1' } })).data.ok, true);
+  // forgot password: recovery code (any case / spacing) sets a new one and signs everyone out
+  const reset = await call(store, 'POST', '/setup', { body: { code: first.data.recoveryCode.toLowerCase().replace(/-/g, ' '), password: 'kru-secret-2' } });
+  assert.equal(reset.data.ok, true);
+  assert.notEqual(reset.data.recoveryCode, first.data.recoveryCode);
+  assert.equal((await call(store, 'GET', '/athletes', { token: first.data.token })).status, 401);
+  assert.equal((await call(store, 'POST', '/setup', { body: { code: first.data.recoveryCode, password: 'again-again' } })).status, 403);
+  // a new recovery code needs the password and retires the previous one
+  assert.equal((await call(store, 'POST', '/recovery', { token: reset.data.token, body: { password: 'wrong-pw' } })).status, 403);
+  const rc = await call(store, 'POST', '/recovery', { token: reset.data.token, body: { password: 'kru-secret-2' } });
+  assert.equal(rc.data.ok, true);
+  assert.equal((await call(store, 'POST', '/setup', { body: { code: reset.data.recoveryCode, password: 'again-again' } })).status, 403);
+  const st = await call(store, 'GET', '/status', { token: reset.data.token });
+  assert.equal(st.data.hasRecovery, true);
+  assert.equal((await call(store, 'GET', '/status')).data.hasRecovery, undefined);
 });
