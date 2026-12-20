@@ -2211,3 +2211,4 @@ body.daylight .hw-mark.m0 i, body.daylight .hw-c.m0 { color: #be123c; }
 .club-pin { font-size: 40px; font-weight: 800; letter-spacing: 0.3em; text-align: center; padding: 14px; margin: 8px 0; border-radius: 14px; border: 1px dashed var(--line-strong, #888); font-variant-numeric: tabular-nums; }
 .club-note { white-space: pre-wrap; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--bg-chip); margin: 0 0 8px; }
 .club-actions { flex-wrap: wrap; }
+.club-code { font-size: 22px; letter-spacing: 0.06em; word-break: break-all; }

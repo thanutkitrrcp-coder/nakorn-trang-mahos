@@ -181,6 +181,7 @@ export function initClub() { autoStarted = true; startClubAutoSync(); }
 
 // ================================================================= teacher
 const tToken = () => localStorage.getItem(TEACHER_KEY) || '';
+let hasRecovery = true;
 async function tApi(method, path, body) {
   const r = await api(method, path, { body, token: tToken() });
   if (r.signedOut) { localStorage.removeItem(TEACHER_KEY); toast('หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่', 'err'); openClubTeacher(); }
@@ -191,6 +192,7 @@ export async function openClubTeacher() {
   openModal(`<div class="modal-head"><h3>${ico('users')} นักกีฬาของชมรม</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div><p class="ai-modal-note">กำลังโหลด…</p>`);
   const st = await api('GET', '/status', { token: tToken() });
   if (!st.ok) return openModal(`<div class="modal-head"><h3>${ico('users')} นักกีฬาของชมรม</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div><p class="ai-modal-note">${escapeHtml(st.message || 'โหลดไม่สำเร็จ')}</p>`);
+  hasRecovery = !!st.hasRecovery;
   if (st.teacher) return openRoster();
   if (!st.ready) return openSetup(false);
   openLogin();
@@ -219,11 +221,12 @@ function openLogin() {
 function openSetup(reset) {
   openModal(`
     <div class="modal-head"><h3>${ico('users')} ${reset ? 'ตั้งรหัสผ่านครูใหม่' : 'ตั้งรหัสผ่านครูครั้งแรก'}</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
-    <p class="ai-modal-note">ใช้ <b>รหัสตั้งค่าชมรม</b> (16 ตัว ที่ได้จากผู้พัฒนา) แล้วตั้งรหัสผ่านของครู
-      ${reset ? 'เครื่องอื่นที่เข้าสู่ระบบไว้จะถูกออกจากระบบทั้งหมด' : 'ทำครั้งเดียว เก็บรหัสตั้งค่าไว้ใช้ตอนลืมรหัสผ่าน'}</p>
+    <p class="ai-modal-note">${reset
+      ? 'ใส่ <b>รหัสกู้คืน</b> ที่ได้ตอนตั้งรหัสผ่าน (24 ตัว) แล้วตั้งรหัสผ่านใหม่ เครื่องอื่นที่เข้าสู่ระบบไว้จะถูกออกจากระบบทั้งหมด (ถ้ายังไม่เคยได้รหัสกู้คืน ใช้รหัสตั้งค่าชมรมที่ยังไม่เคยใช้แทน)'
+      : 'ใส่ <b>รหัสตั้งค่าชมรม</b> (24 ตัว ที่ได้จากผู้พัฒนา) แล้วตั้งรหัสผ่านของครู รหัสตั้งค่าใช้ได้ครั้งเดียว หลังจากนั้นระบบจะให้รหัสกู้คืนของครูเอง'}</p>
     <form id="clubSetupForm" autocomplete="on">
       <input type="text" name="username" value="ครูชมรม" autocomplete="username" hidden>
-      <label class="ai-side-field">รหัสตั้งค่าชมรม<input id="clubCode" class="input" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
+      <label class="ai-side-field">${reset ? 'รหัสกู้คืน' : 'รหัสตั้งค่าชมรม'}<input id="clubCode" class="input" autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
       <label class="ai-side-field">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)<input id="clubPw1" class="input" type="password" autocomplete="new-password"></label>
       <label class="ai-side-field">พิมพ์รหัสผ่านอีกครั้ง<input id="clubPw2" class="input" type="password" autocomplete="new-password"></label>
       <div class="modal-actions"><button class="btn btn-live">บันทึกรหัสผ่าน</button></div>
@@ -235,7 +238,41 @@ function openSetup(reset) {
     if (!r.ok) return toast(r.message || 'ตั้งรหัสผ่านไม่สำเร็จ', 'err');
     localStorage.setItem(TEACHER_KEY, r.token);
     toast('ตั้งรหัสผ่านแล้ว', 'ok');
-    openRoster();
+    showRecoveryCode(r.recoveryCode);
+  };
+}
+
+// The recovery code is made by the server and shown here only, once. It never goes through chat.
+function showRecoveryCode(code) {
+  hasRecovery = true;
+  openModal(`
+    <div class="modal-head"><h3>🔑 รหัสกู้คืนของครู</h3></div>
+    <p class="ai-modal-note">ใช้รหัสนี้ตั้งรหัสผ่านใหม่เมื่อลืมรหัสผ่าน <b>แสดงครั้งเดียว</b> ระบบเก็บไว้แบบเข้ารหัส ผู้พัฒนาก็ดูไม่ได้
+      จดลงกระดาษเก็บในที่ปลอดภัย หรือบันทึกในโปรแกรมจัดการรหัสผ่าน อย่าส่งทาง LINE หรือเก็บในรูปภาพ
+      ถ้าใช้รหัสนี้แล้ว ระบบจะออกรหัสใหม่ให้แทน</p>
+    <div class="club-pin club-code">${escapeHtml(code)}</div>
+    <label class="quick-check"><input id="rcSaved" type="checkbox"><span>ฉันจดรหัสกู้คืนเก็บไว้แล้ว</span></label>
+    <div class="modal-actions"><button id="rcCopy" class="btn">คัดลอก</button><button id="rcDone" class="btn btn-live" disabled>ไปที่รายชื่อนักกีฬา</button></div>`);
+  $('#rcCopy').onclick = () => { navigator.clipboard?.writeText(code); toast('คัดลอกแล้ว วางในโปรแกรมจัดการรหัสผ่าน', 'ok'); };
+  $('#rcSaved').onchange = () => { $('#rcDone').disabled = !$('#rcSaved').checked; };
+  $('#rcDone').onclick = openRoster;
+}
+
+function openNewRecovery() {
+  openModal(`
+    <div class="modal-head"><h3>🔑 ออกรหัสกู้คืนใหม่</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
+    <p class="ai-modal-note">รหัสกู้คืนเดิม (ถ้ามี) จะใช้ไม่ได้อีก ใส่รหัสผ่านครูเพื่อยืนยัน</p>
+    <form id="rcForm" autocomplete="on">
+      <input type="text" name="username" value="ครูชมรม" autocomplete="username" hidden>
+      <input id="rcPw" class="input" type="password" autocomplete="current-password" placeholder="รหัสผ่านครู">
+      <div class="modal-actions"><button type="button" id="rcBack" class="btn">ย้อนกลับ</button><button class="btn btn-live">ออกรหัสใหม่</button></div>
+    </form>`);
+  $('#rcBack').onclick = openRoster;
+  $('#rcForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await tApi('POST', '/recovery', { password: $('#rcPw').value });
+    if (!r.ok) return toast(r.message || 'ไม่สำเร็จ', 'err');
+    showRecoveryCode(r.recoveryCode);
   };
 }
 
@@ -248,12 +285,13 @@ async function openRoster() {
   openModal(`
     <div class="modal-head"><h3>${ico('users')} นักกีฬาของชมรม (${list.length})</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
     <p class="ai-modal-note">ข้อมูลอยู่บนเซิร์ฟเวอร์ของชมรม เปิดดูได้เฉพาะเมื่อเข้าสู่ระบบครู ไม่ถูกเก็บไว้ในเครื่องนี้
-      นักกีฬาใส่ PIN ที่เมนู 🔗 เชื่อมกับชมรม แล้วผลการฝึกจะส่งมาเอง${need ? `<br><b>${need} คนยังไม่มีใบยินยอมผู้ปกครอง จึงยังเชื่อมไม่ได้</b>` : ''}</p>
+      นักกีฬาใส่ PIN ที่เมนู 🔗 เชื่อมกับชมรม แล้วผลการฝึกจะส่งมาเอง${hasRecovery ? '' : '<br><b>ยังไม่มีรหัสกู้คืน กด 🔑 รหัสกู้คืนใหม่ เพื่อใช้ตอนลืมรหัสผ่าน</b>'}${need ? `<br><b>${need} คนยังไม่มีใบยินยอมผู้ปกครอง จึงยังเชื่อมไม่ได้</b>` : ''}</p>
     <div class="pz-tools">
       <button id="clubAdd" class="btn btn-sm btn-live">+ เพิ่มนักกีฬา</button>
       <button id="clubConsentForm" class="btn btn-sm">🖨 ใบยินยอมผู้ปกครอง</button>
       <button id="clubExport" class="btn btn-sm">⬇ ดาวน์โหลดข้อมูลทั้งหมด</button>
       <button id="clubPwChange" class="btn btn-sm">เปลี่ยนรหัสผ่าน</button>
+      <button id="clubRecovery" class="btn btn-sm${hasRecovery ? '' : ' btn-live'}">🔑 รหัสกู้คืนใหม่</button>
       <button id="clubLogout" class="btn btn-sm">ออกจากระบบ</button>
     </div>
     <div class="ext-games club-list">
@@ -281,6 +319,7 @@ async function openRoster() {
   $('#clubConsentForm').onclick = printConsentForm;
   $('#clubExport').onclick = exportAll;
   $('#clubPwChange').onclick = openPasswordChange;
+  $('#clubRecovery').onclick = openNewRecovery;
   $('#clubLogout').onclick = async () => { await tApi('POST', '/logout'); localStorage.removeItem(TEACHER_KEY); closeModal(); toast('ออกจากระบบแล้ว', 'ok'); };
 }
 

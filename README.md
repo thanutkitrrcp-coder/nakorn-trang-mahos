@@ -26,6 +26,6 @@ Cloudflare dashboard → Workers & Pages → `nakorn-trang-mahos` → แท็�
 
 ## Club athlete records (v5.18, Phase 3)
 - Store: Durable Object `ClubStore` (`src/club.js`, binding `CLUB_STORE`, one instance named `club`). No D1 database or dashboard setup needed.
-- Teacher: hub → "👥 นักกีฬาของชมรม". First time, the one-time club setup code (given privately; only its SHA-256 is in `src/club.js`) sets the teacher password. The same code resets a forgotten password. Override with a `CLUB_SETUP_HASH` variable if needed.
+- Teacher: hub → "👥 นักกีฬาของชมรม". First time, a one-time 24-character setup code (given privately; only its SHA-256 is in `src/club.js`) sets the teacher password and is then retired. The server shows the teacher its own recovery code once (stored as a hash); it resets a forgotten password and is replaced on each use or from "🔑 รหัสกู้คืนใหม่".
 - Students: hub → "🔗 เชื่อมกับชมรม (PIN)". A PIN works only after the teacher records the parent's consent. Linked devices send their training record (games, reviews, puzzle practice, daily set, homework) every few minutes; they cannot read anything back.
 - Only teacher sessions can read records. Deleting an athlete removes the profile, PIN, linked devices and all records.

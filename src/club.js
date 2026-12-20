@@ -14,8 +14,17 @@ import { DurableObject } from "cloudflare:workers";
 import { SYNC_KEYS, SYNC_MAX_BYTES, PIN_LENGTH, mergeSynced, cleanProfile, athleteSummary } from "../public/js/club.js";
 
 // SHA-256 of the one-time setup code given to the teacher (the code itself is not in the repository).
-// The code creates the teacher's password the first time, and resets it if it is forgotten.
-export const DEFAULT_SETUP_HASH = "e5927815bd5791d784b188aa8979f62cef8c9a5f184311fc8aa7cad94d012412";
+// v5.18.1: 24 characters from a 32-letter alphabet = 120 bits. It works ONCE: setting the teacher
+// password with it retires it, and the server then makes its own recovery code, shown only on the
+// teacher's screen (stored here as a hash), for a forgotten password. Each use of a recovery code
+// replaces it with a new one.
+export const DEFAULT_SETUP_HASH = "b9169c91ba88f21ef8700dc3fffe82a2cf3c71529770f039deb61840e498bd07";
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export function newRecoveryCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const chars = [...bytes].map(b => CODE_ALPHABET[b % 32]).join("");  // 256 % 32 == 0: no bias
+  return chars.replace(/(.{4})(?=.)/g, "$1-");
+}
 
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_SESSIONS = 8;
@@ -162,7 +171,8 @@ export class ClubStore extends DurableObject {
     // ---------- open to everyone ----------
     if (path === "/status" && method === "GET") {
       const teacher = await st.get("teacher");
-      return json({ ok: true, ready: !!teacher, teacher: await this.isTeacher(request) });
+      const isT = await this.isTeacher(request);
+      return json({ ok: true, ready: !!teacher, teacher: isT, ...(isT ? { hasRecovery: !!teacher.recoveryHash } : {}) });
     }
 
     if (path === "/setup" && method === "POST") {
@@ -170,17 +180,24 @@ export class ClubStore extends DurableObject {
       if (tooBig) return fail("ข้อมูลใหญ่เกินกำหนด", 413);
       if (await this.tooManyFails("login", MAX_LOGIN_FAILS)) return fail("ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่", 429);
       const code = normalizeSetupCode(body.code);
-      if (!code || !sameString(await sha256Hex(code), this.setupHash())) {
+      const given = code ? await sha256Hex(code) : "";
+      const old = await st.get("teacher");
+      const used = (await st.get("usedSetup")) || [];
+      // which code opens the door: the server's own recovery code once there is one, otherwise the
+      // setup code from the deploy, which can be used only once
+      const expected = old?.recoveryHash || (used.includes(this.setupHash()) ? "" : this.setupHash());
+      if (!given || !expected || !sameString(given, expected)) {
         await this.noteFail("login");
-        return fail("รหัสตั้งค่าไม่ถูกต้อง", 403);
+        return fail(old?.recoveryHash ? "รหัสกู้คืนไม่ถูกต้อง" : "รหัสตั้งค่าไม่ถูกต้อง หรือถูกใช้ไปแล้ว", 403);
       }
       const password = String(body.password || "");
       if (password.length < MIN_PASSWORD || password.length > 200) return fail(`รหัสผ่านต้องยาวอย่างน้อย ${MIN_PASSWORD} ตัว`);
       const salt = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-      const teacher = { salt, iter: PBKDF2_ITER, hash: await pbkdf2(password, salt, PBKDF2_ITER), at: new Date().toISOString() };
-      // setting the password again signs out every other device
-      await st.put({ teacher, sessions: {} });
-      return json({ ok: true, token: await this.newSession() });
+      const recoveryCode = newRecoveryCode();
+      const teacher = { salt, iter: PBKDF2_ITER, hash: await pbkdf2(password, salt, PBKDF2_ITER), at: new Date().toISOString(), recoveryHash: await sha256Hex(recoveryCode) };
+      // setting the password again signs out every other device; the code just used is retired
+      await st.put({ teacher, sessions: {}, usedSetup: [...new Set([...used, this.setupHash()])].slice(-10) });
+      return json({ ok: true, token: await this.newSession(), recoveryCode });
     }
 
     if (path === "/login" && method === "POST") {
@@ -277,6 +294,19 @@ export class ClubStore extends DurableObject {
       teacher.at = new Date().toISOString();
       await st.put({ teacher, sessions: {} });
       return json({ ok: true, token: await this.newSession() });
+    }
+
+    // a new recovery code (the old one stops working); needs the password again
+    if (path === "/recovery" && method === "POST") {
+      const { body } = await readJson(request);
+      const teacher = await st.get("teacher");
+      const h = await pbkdf2(String(body.password || ""), teacher.salt, teacher.iter);
+      if (!sameString(h, teacher.hash)) { await this.noteFail("login"); return fail("รหัสผ่านไม่ถูกต้อง", 403); }
+      const recoveryCode = newRecoveryCode();
+      teacher.recoveryHash = await sha256Hex(recoveryCode);
+      const used = (await st.get("usedSetup")) || [];
+      await st.put({ teacher, usedSetup: [...new Set([...used, this.setupHash()])].slice(-10) });
+      return json({ ok: true, recoveryCode });
     }
 
     if (path === "/athletes" && method === "GET") {
