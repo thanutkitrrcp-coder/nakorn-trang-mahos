@@ -84,7 +84,15 @@ export function wsSend(obj) {
 // arrives, older updates must not pull this screen back to an earlier step: with a real network
 // delay that made the board jump back and forth, and the next tap then started from the wrong
 // step, so the whole room saw the jumps too.
-const NAV_HOLD_MS = 3000;
+// v5.13.4: 3 s was too short on a slow phone connection (a few quick taps on a 1-2 s round trip):
+// the hold ran out before the newest answer came back and the screen still jumped back once.
+// The hold now ends when that answer arrives, on an error or rejection, or after 8 s at most.
+const NAV_HOLD_MS = 8000;
+// v5.13.4: the same for this screen's own move. Every update the server sent before it got the
+// move (someone joining, a clock tick, a step it had not yet seen) used to put the old position
+// back on screen until the move came back, so on a slow connection the piece jumped back and
+// forth. The server answers in order, so until the move comes back such updates are older.
+const MOVE_HOLD_MS = 8000;
 export function sendNavigation(msg) {
   const seq = ++app.room.navSeq;
   app.room.navPending = { seq, at: Date.now() };
@@ -92,13 +100,22 @@ export function sendNavigation(msg) {
 }
 
 function navHoldFor(msg) {
-  const nav = app.room.navPending;
-  if (!nav) return null;
-  const echoed = msg.navBy && msg.navBy === app.room.memberId && Number(msg.navSeq) >= nav.seq;
-  if (echoed || Date.now() - nav.at > NAV_HOLD_MS || msg.lastEvent === 'rejected') {
+  if (msg.lastEvent === 'rejected') {
     app.room.navPending = null;
     return null;
   }
+  const nav = app.room.navPending;
+  let waitNav = !!nav;
+  if (nav) {
+    const echoed = msg.navBy && msg.navBy === app.room.memberId && Number(msg.navSeq) >= nav.seq;
+    if (echoed || Date.now() - nav.at > NAV_HOLD_MS) {
+      app.room.navPending = null;
+      waitNav = false;
+    }
+  }
+  // Own moves the server has not answered yet (settlePendingMove already removed this message's own)
+  const waitMove = app.room.pendingMoves.some(p => Date.now() - p.at < MOVE_HOLD_MS);
+  if (!waitNav && !waitMove) return null;
   // Keep what this screen shows now; the server's newer answer is on its way
   return {
     coachMode: { ...app.coachMode },
@@ -339,6 +356,7 @@ export function connectRoomWS({ onAuthFail = null } = {}) {
       return;
     }
     if (msg.type === 'error') {
+      app.room.navPending = null; // v5.13.4: a refused step gets no echo, so stop waiting for one
       toast(msg.message || 'เกิดข้อผิดพลาด', 'err');
       return;
     }
