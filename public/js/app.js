@@ -15,7 +15,7 @@ import {
   pushAnnotations, bindBoardPointer, bindAnnotationPointer
 } from './board.js';
 import {
-  wsSend, sendNavigation, sendMove, connectRoomWS, disconnectRoomWS, createOnlineRoom,
+  wsSend, sendNavigation, sendMove, connectRoomWS, disconnectRoomWS, leaveRoomForGood, createOnlineRoom,
   joinOnlineRoom, resumeSavedRoom, loadSavedSession, clearSavedSession
 } from './ws.js';
 import { requireName, openQrScanner, openRulesModal } from './hub.js';
@@ -588,6 +588,7 @@ export function leaveToHub() {
   saveCurrentGame({ leaving: true }); // v5.15: a game in progress is kept too
   stopAi();
   stopPuzzle();
+  leaveRoomForGood(); // v5.17.1: take this name off the room's list
   disconnectRoomWS(true);
   document.body.classList.remove('mobile-history-open', 'coach-mode', 'coach-drawing');
   lastMyTurn = null;

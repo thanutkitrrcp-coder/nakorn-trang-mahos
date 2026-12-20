@@ -26,6 +26,7 @@ const MAX_WS_EPHEMERAL_BYTES = 4 * 1024;      // Laser / live stroke / hop
 const MAX_TXT_CHARS = 120 * 1024;             // TXT text sent to load_txt
 const MAX_CREATE_BODY_BYTES = 256 * 1024;     // POST /api/rooms
 const OBSERVER_PRUNE_MS = 10 * 60 * 1000;     // Offline observers can be pruned after 10 min when room is full
+const OFFLINE_HIDE_MS = 60 * 1000;           // v5.17.1: someone offline this long drops off the member list
 const UNAUTH_SOCKET_MS = 15 * 1000;           // Sockets must authenticate within 15 s
 const TTL_RECHECK_MS = 60 * 60 * 1000;        // After TTL with sockets still open: re-check hourly (M3)
 const MAX_PARTICIPANTS = 60;                  // Max members per room
@@ -614,7 +615,7 @@ export class MahosRoom extends DurableObject {
     return { authed, unauth };
   }
 
-  async scheduleNextAlarm(room) {
+  async scheduleNextAlarm(room, closingWs = null) {
     const now = Date.now();
     const ttlDeadline = (room.lastActivityAt || room.updatedAt || now) + ROOM_TTL_MS;
     // M3: once the TTL has passed but tabs are still open, re-check hourly instead of every second
@@ -623,6 +624,13 @@ export class MahosRoom extends DurableObject {
     if (this.isClockActive(room) && room.clock.runningSince) {
       const rem = room.turn === "red" ? room.clock.redMs : room.clock.blackMs;
       if (rem > 0) nextAt = Math.min(nextAt, room.clock.runningSince + rem + 150);
+    }
+    // v5.17.1: wake up when an offline member's grace time ends, so their name leaves everyone's list
+    const online = this.getOnlineMemberIds(closingWs); // a closing socket can still be listed
+    for (const p of Object.values(room.participants || {})) {
+      if (online.has(p.memberId) || !this.keepsHiddenWhenOffline(room, p)) continue;
+      const hideAt = (p.lastSeenAt || p.joinedAt || 0) + OFFLINE_HIDE_MS;
+      if (hideAt > now) nextAt = Math.min(nextAt, hideAt + 300);
     }
     const { unauth } = this.socketsInfo();
     for (const { att } of unauth) {
@@ -661,7 +669,12 @@ export class MahosRoom extends DurableObject {
       return;
     }
 
-    // 3) Otherwise reschedule
+    // 3) v5.17.1: names of people who went offline leave the member list once their grace time is over
+    if (this.listedKey(room, this.getOnlineMemberIds(), now) !== this.lastListedKey) {
+      this.broadcastState(room, {}, { lines: false, ann: false });
+    }
+
+    // 4) Otherwise reschedule
     await this.scheduleNextAlarm(room);
   }
 
@@ -685,9 +698,9 @@ export class MahosRoom extends DurableObject {
     return rec.durable <= WS_MAX_DURABLE_PER_WIN;
   }
 
-  getOnlineMemberIds() {
+  getOnlineMemberIds(exceptWs = null) {
     const set = new Set();
-    for (const { att } of this.socketsInfo().authed) set.add(att.memberId);
+    for (const { ws, att } of this.socketsInfo().authed) if (ws !== exceptWs) set.add(att.memberId);
     return set;
   }
 
@@ -697,6 +710,24 @@ export class MahosRoom extends DurableObject {
       if (p.token === token) return p;
     }
     return null;
+  }
+
+  // v5.17.1: the Host and the two seated players always stay on the list (their seats show offline);
+  // anyone else who is offline drops off after OFFLINE_HIDE_MS. Their record (and token) stays, so a
+  // reconnecting phone comes back under the same name.
+  keepsHiddenWhenOffline(room, p) {
+    return p.memberId !== room.hostMemberId && !(p.seat && room.seats[p.seat] === p.memberId);
+  }
+
+  isListed(room, p, onlineSet, now = Date.now()) {
+    if (onlineSet.has(p.memberId) || !this.keepsHiddenWhenOffline(room, p)) return true;
+    return now - (p.lastSeenAt || p.joinedAt || 0) < OFFLINE_HIDE_MS;
+  }
+
+  listedKey(room, onlineSet, now = Date.now()) {
+    return Object.values(room.participants)
+      .filter(p => this.isListed(room, p, onlineSet, now))
+      .map(p => p.memberId + (onlineSet.has(p.memberId) ? "+" : "-")).sort().join(",");
   }
 
   isPrivileged(p) {
@@ -732,7 +763,8 @@ export class MahosRoom extends DurableObject {
     const includeLines = opts.lines !== false;
     const includeAnn = opts.ann !== false;
     const hostOnline = onlineSet.has(room.hostMemberId);
-    const participants = Object.values(room.participants).map(p => ({
+    const now = Date.now();
+    const participants = Object.values(room.participants).filter(p => this.isListed(room, p, onlineSet, now)).map(p => ({
       memberId: p.memberId,
       name: p.name,
       role: p.role,
@@ -812,6 +844,7 @@ export class MahosRoom extends DurableObject {
     const onlineSet = new Set(authed.map(x => x.att.memberId));
     const base = this.publicRoom(room, null, { onlineSet, lines: changed.lines !== false, ann: changed.ann !== false });
     delete base.me;
+    this.lastListedKey = this.listedKey(room, onlineSet);
     const roomJson = JSON.stringify(base);
     const extraJson = JSON.stringify(extra);
     const extraTail = extraJson === "{}" ? "" : "," + extraJson.slice(1, -1);
@@ -1100,6 +1133,7 @@ export class MahosRoom extends DurableObject {
     if (dirty) {
       try { await this.saveRoom({ meta: true }); } catch (_) { this.room = null; }
     }
+    if (this.room) { try { await this.scheduleNextAlarm(room, ws); } catch (_) {} } // hide the name after the grace time
     if (this.room) this.broadcastState(room, {}, { lines: false, ann: false, excludeWs: ws });
   }
 
@@ -1193,6 +1227,28 @@ export class MahosRoom extends DurableObject {
 
     const sendErr = (message) => this.sendJson(ws, { type: "error", message, version: room.version });
     const now = Date.now();
+
+    // v5.17.1: pressing "back to hub" leaves the room for good: the name is removed at once and the
+    // seat is freed. The Host stays (so the room keeps its owner), and so does a player in a live match
+    // (they can still come back to finish). A second tab of the same person keeps the membership.
+    if (msg.type === "leave") {
+      const otherTab = this.socketsInfo().authed.some(x => x.ws !== ws && x.att.memberId === actor.memberId);
+      const keep = otherTab || actor.memberId === room.hostMemberId || (!!actor.seat && this.isMatchLive(room));
+      this.sendJson(ws, { type: "left", removed: !keep });
+      try { ws.close(1000, "Left"); } catch (_) {}
+      if (keep) {
+        actor.lastSeenAt = now;
+        await this.saveRoom({ meta: true });
+      } else {
+        if (actor.seat && room.seats[actor.seat] === actor.memberId) room.seats[actor.seat] = null;
+        delete room.participants[actor.memberId];
+        room.version += 1;
+        await this.saveRoom({ meta: true });
+      }
+      await this.scheduleNextAlarm(room, ws);
+      this.broadcastState(room, {}, { lines: false, ann: false, excludeWs: ws });
+      return;
+    }
 
     // Full state on request (client detected a missing lines/annotations update)
     if (msg.type === "resync") {

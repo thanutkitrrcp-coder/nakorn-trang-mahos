@@ -187,6 +187,19 @@ export function requestResync() {
   wsSend({ type: 'resync' });
 }
 
+// v5.17.1: "back to hub" leaves the room: the server takes the name off everyone's list and frees the
+// seat. The Host and a player in a live match stay members (same rule as the server), so they keep the
+// "กลับเข้าห้องเดิม" card; everyone else gets a fresh membership when they join again.
+export function leaveRoomForGood() {
+  if (!app.room.online || !app.room.connected) return false;
+  const me = app.room.me || {};
+  const matchLive = app.mode === 'match' && app.room.sessionStarted && app.status === 'playing';
+  const stays = !!me.isHost || (!!me.seat && matchLive);
+  if (!wsSend({ type: 'leave' })) return false;
+  if (!stays) clearSavedSession();
+  return true;
+}
+
 export function disconnectRoomWS(clearOnline = true) {
   clearTimeout(app.room.reconnectTimer);
   clearInterval(app.room.pingTimer);

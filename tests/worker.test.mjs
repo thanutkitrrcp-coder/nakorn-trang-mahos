@@ -575,3 +575,80 @@ test('v5.12.1: history steps are echoed with their number so the teacher screen 
   await send(room, ws, { type: 'seek', lineId: 'main', pointer: 1, navSeq: 'x' }); // bad number: no echo
   assert.equal(ws.last('state').navSeq, undefined);
 });
+
+test('v5.17.1: leaving the room takes the name off the list and frees the seat; the Host stays', async () => {
+  const { ctx, room, host } = await newRoom({ mode: 'practice' });
+  const hostWs = await connect(room, ctx, host.token);
+  const st = (await call(room, '/join', { name: 'นักเรียน', desiredRole: 'player' })).data;
+  const ob = (await call(room, '/join', { name: 'คนดู', desiredRole: 'observer' })).data;
+  const stWs = await connect(room, ctx, st.token);
+  const obWs = await connect(room, ctx, ob.token);
+  const names = () => hostWs.last('state').room.participants.map(p => p.name).sort();
+  assert.deepEqual(names(), ['ครู', 'คนดู', 'นักเรียน'].sort());
+
+  await send(room, obWs, { type: 'leave' });
+  assert.equal(obWs.last('left').removed, true);
+  assert.equal(obWs.closedCode, 1000);
+  await room.webSocketClose(obWs);
+  assert.deepEqual(names(), ['ครู', 'นักเรียน'].sort());
+
+  const seat = room.room.participants[st.memberId].seat;
+  assert.ok(seat);
+  await send(room, stWs, { type: 'leave' });
+  await room.webSocketClose(stWs);
+  assert.deepEqual(names(), ['ครู']);
+  assert.equal(room.room.seats[seat], null);
+  assert.equal(room.room.participants[st.memberId], undefined);
+  const again = await connect(room, ctx, st.token); // the old token no longer works
+  assert.equal(again.closedCode, 4401);
+
+  // the Host leaving keeps the room's owner
+  const hostTab = await connect(room, ctx, host.token);
+  hostWs.close(1001); await room.webSocketClose(hostWs);
+  await send(room, hostTab, { type: 'leave' });
+  assert.equal(hostTab.last('left').removed, false);
+  assert.ok(room.room.participants[host.memberId]);
+});
+
+test('v5.17.1: a player in a live match keeps the seat when leaving; a second tab keeps the member', async () => {
+  const { ctx, room, hostWs, p2, p2Ws } = await matchRoom();
+  await send(room, hostWs, { type: 'seat_action', action: 'ready' });
+  await send(room, p2Ws, { type: 'seat_action', action: 'ready' });
+  await send(room, hostWs, { type: 'seat_action', action: 'start_match' });
+  assert.equal(room.room.status, 'playing');
+  await send(room, p2Ws, { type: 'leave' });
+  assert.equal(p2Ws.last('left').removed, false);
+  assert.ok(room.room.participants[p2.memberId].seat);
+
+  const ob = (await call(room, '/join', { name: 'ดู', desiredRole: 'observer' })).data;
+  const tab1 = await connect(room, ctx, ob.token);
+  await connect(room, ctx, ob.token);
+  await send(room, tab1, { type: 'leave' });
+  assert.equal(tab1.last('left').removed, false);
+  assert.ok(room.room.participants[ob.memberId]);
+});
+
+test('v5.17.1: someone who closes the app drops off the list after a minute, and comes back on reconnect', async () => {
+  const { ctx, room, host } = await newRoom({ mode: 'practice' });
+  const hostWs = await connect(room, ctx, host.token);
+  const ob = (await call(room, '/join', { name: 'คนดู', desiredRole: 'observer' })).data;
+  const obWs = await connect(room, ctx, ob.token);
+  const names = () => hostWs.last('state').room.participants.map(p => p.name);
+  assert.ok(names().includes('คนดู'));
+
+  await room.webSocketClose(obWs); // the runtime can still list the closing socket here
+  obWs.close(1001);
+  assert.ok(names().includes('คนดู'), 'still listed (offline) during the grace time');
+  const hideAt = room.room.participants[ob.memberId].lastSeenAt + 60 * 1000;
+  assert.ok(ctx.storage.alarm <= hideAt + 1000, 'an alarm is set for the end of the grace time');
+
+  room.room.participants[ob.memberId].lastSeenAt -= 61 * 1000;
+  hostWs.clear();
+  await room.alarm();
+  assert.ok(hostWs.last('state'), 'the alarm sends the new list');
+  assert.deepEqual(names(), ['ครู']);
+  assert.equal(hostWs.last('state').room.memberCount, 1);
+
+  await connect(room, ctx, ob.token); // phone wakes up: same membership, back on the list
+  assert.ok(names().includes('คนดู'));
+});
