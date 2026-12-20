@@ -65,7 +65,9 @@ function openScanFallback(reason) {
   `);
 }
 
-export async function openQrScanner(onCode) {
+// v5.17: opts { parse, title, hint, wrong } lets the same scanner read other QR codes (homework results).
+export async function openQrScanner(onCode, opts = {}) {
+  const parse = opts.parse || roomCodeFromQr;
   const canDetect = 'BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia;
   if (!canDetect) return openScanFallback('เบราว์เซอร์นี้สแกนในแอปไม่ได้ ใช้กล้องของโทรศัพท์แทนได้เลย');
 
@@ -79,9 +81,9 @@ export async function openQrScanner(onCode) {
   }
 
   openModal(`
-    <div class="modal-head"><h3>📷 สแกน QR เข้าห้อง</h3><button class="btn btn-sm close-modal" id="scanCloseX">×</button></div>
+    <div class="modal-head"><h3>${escapeHtml(opts.title || '📷 สแกน QR เข้าห้อง')}</h3><button class="btn btn-sm close-modal" id="scanCloseX">×</button></div>
     <div class="scan-box"><video id="scanVideo" playsinline muted></video><div class="scan-frame"></div></div>
-    <p class="scan-note" id="scanStatus">ส่องกล้องไปที่ QR Code บนจอของครู</p>
+    <p class="scan-note" id="scanStatus">${escapeHtml(opts.hint || 'ส่องกล้องไปที่ QR Code บนจอของครู')}</p>
     <div class="modal-actions"><button class="btn close-modal">ยกเลิก</button></div>
   `);
   // Stop the camera however the dialog is closed
@@ -108,7 +110,7 @@ export async function openQrScanner(onCode) {
     try {
       const found = await detector.detect(video);
       for (const f of found) {
-        const code = roomCodeFromQr(f.rawValue);
+        const code = parse(f.rawValue);
         if (code) {
           stopScan();
           observer.disconnect();
@@ -116,7 +118,7 @@ export async function openQrScanner(onCode) {
           onCode(code);
           return;
         }
-        if (f.rawValue && $('#scanStatus')) $('#scanStatus').textContent = 'QR นี้ไม่ใช่ลิงก์เข้าห้อง ลองสแกน QR ของห้องอีกครั้ง';
+        if (f.rawValue && $('#scanStatus')) $('#scanStatus').textContent = opts.wrong || 'QR นี้ไม่ใช่ลิงก์เข้าห้อง ลองสแกน QR ของห้องอีกครั้ง';
       }
     } catch (_) {}
     scanTimer = setTimeout(tick, 250);

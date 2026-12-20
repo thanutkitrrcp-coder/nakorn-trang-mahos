@@ -20,6 +20,8 @@ export const BACKUP_KEYS = {
   ntmto_puzzles_done: 'set',
   ntmto_pz_stats: 'map',
   ntmto_daily: 'value',
+  ntmto_homework: 'id',
+  ntmto_team: 'value',
   ntmto_ai: 'value',
   ntmto_player_name: 'value'
 };

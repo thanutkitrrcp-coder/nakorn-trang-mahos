@@ -73,6 +73,14 @@ export function myPuzzleIds() {
   return new Set(loadMine().map(p => p.id));
 }
 
+// v5.17: homework listens for the end of each puzzle: finish(app.puzzle, 'clean' | 'solved' | 'shown')
+export const puzzleEvents = { finish: null };
+function emitFinish(kind) {
+  try { puzzleEvents.finish?.(app.puzzle, kind); } catch (err) { window.NTReport?.report?.('error', 'puzzle finish: ' + String(err && err.message || err)); }
+}
+export function loadSavedPuzzles() { return loadSaved(); }
+export function getStreak() { return currentStreak(loadJson(DAILY_KEY, null), dayOf()); }
+
 // ---------------------------------------------------------------- v5.16 spaced review + daily set
 function loadJson(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (_) { return fallback; }
@@ -267,6 +275,7 @@ function solved() {
   const clean = !pz.mistakes && !pz.hints;
   const secs = Math.max(1, Math.round((Date.now() - (pz.startedAt || Date.now())) / 1000));
   recordOnce(clean);
+  emitFinish(clean ? 'clean' : 'solved');
   app.status = 'finished';
   app.result = '';
   hooks.renderAll({ skipBoard: true });
@@ -297,6 +306,7 @@ async function showAnswer() {
   const token = ++pz.token;
   pz.state = 'shown';
   recordOnce(false);
+  emitFinish('shown');
   pz.busy = true;
   setToStep(0);
   hooks.renderAll();
@@ -430,6 +440,7 @@ export function openPuzzleList() {
       ${saved.length ? `<div class="pz-grid">${saved.map((p, i) => `<button class="pz-cell${done.has(p.id) ? ' done' : ''}" data-pzs="${i}" title="${escapeHtml(p.title + ' — ' + p.goal)}">${i + 1}</button>`).join('')}</div>` :
         '<small class="pz-empty">สแกน QR หรือเปิดลิงก์โจทย์ที่ครูส่งให้ โจทย์จะมาอยู่ตรงนี้</small>'}
       <div class="pz-tools">
+        <button id="pzHomeworkBtn" class="btn btn-sm btn-live">${ico('flag')} การบ้าน / สมุดทีม</button>
         <button id="pzImportBtn" class="btn btn-sm">${ico('file')} นำเข้าจากไฟล์ TXT</button>
         ${saved.length ? `<button id="pzShareAllBtn" class="btn btn-sm">${ico('invite')} แชร์ทั้งหมด</button><button id="pzClearBtn" class="btn btn-sm btn-danger">ลบโจทย์จากครู</button>` : ''}
       </div>
@@ -465,6 +476,7 @@ export function openPuzzleList() {
   };
   $$('[data-pzs]').forEach(b => b.onclick = () => { closeModal(); startPuzzles(saved, Number(b.dataset.pzs), 'โจทย์จากครู'); });
   $('#pzImportBtn').onclick = openImportTxt;
+  $('#pzHomeworkBtn').onclick = () => hooks.openHomework();
   if ($('#pzShareAllBtn')) $('#pzShareAllBtn').onclick = () => openShareModal(saved);
   if ($('#pzClearBtn')) $('#pzClearBtn').onclick = () => {
     storeSaved([]);

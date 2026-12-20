@@ -102,7 +102,11 @@ export function defaultGoal(turn) {
   return `${turn === 'black' ? 'ฝ่าย B' : 'ฝ่าย A'} เดิน: หาตาเดินที่ดีที่สุด`;
 }
 export function encodePuzzles(list) {
-  const parts = list.map(p => [
+  return base64urlEncode(list.map(puzzleChunk).join('~'));
+}
+// One puzzle as text (v5.17: also used inside homework links)
+export function puzzleChunk(p) {
+  return [
     'P1',
     packBoard(p.board),
     p.turn === 'black' ? 'B' : 'A',
@@ -110,29 +114,32 @@ export function encodePuzzles(list) {
     cleanText(p.title, TEXT_MAX.title),
     p.goal === defaultGoal(p.turn) ? '' : cleanText(p.goal, TEXT_MAX.goal),
     cleanText(p.hint, TEXT_MAX.hint)
-  ].join('|').replace(/\|+$/, ''));
-  return base64urlEncode(parts.join('~'));
+  ].join('|').replace(/\|+$/, '');
 }
 
 export function decodePuzzles(code) {
   const text = base64urlDecode(String(code || '').trim());
   const out = [];
   for (const chunk of text.split('~').slice(0, 30)) {
-    const f = chunk.split('|');
-    const board = f[0] === 'P1' ? unpackBoard(f[1] || '') : null;
-    if (!board) continue;
-    try {
-      out.push(makePuzzle({
-        board,
-        turn: f[2] === 'B' ? 'black' : 'red',
-        solution: parseMoves(f[3]),
-        title: f[4], goal: f[5], hint: f[6],
-        source: 'teacher'
-      }));
-    } catch (_) { /* skip a broken puzzle, keep the rest */ }
+    const p = puzzleFromChunk(chunk);
+    if (p) out.push(p);
   }
   if (!out.length) throw new Error('ลิงก์โจทย์ไม่ถูกต้องหรือไม่ครบ');
   return out;
+}
+export function puzzleFromChunk(chunk) {
+  const f = String(chunk || '').split('|');
+  const board = f[0] === 'P1' ? unpackBoard(f[1] || '') : null;
+  if (!board) return null;
+  try {
+    return makePuzzle({
+      board,
+      turn: f[2] === 'B' ? 'black' : 'red',
+      solution: parseMoves(f[3]),
+      title: f[4], goal: f[5], hint: f[6],
+      source: 'teacher'
+    });
+  } catch (_) { return null; } // skip a broken puzzle, keep the rest
 }
 
 export function parseMoves(str) {
@@ -151,7 +158,7 @@ export function fromBuiltin(b) {
 
 // Compact bytes: ASCII as is, Thai letters (U+0E00-U+0E7F) as one byte each (like TIS-620),
 // anything else becomes "?". Keeps a puzzle with a Thai title small enough for one QR code.
-function base64urlEncode(str) {
+export function base64urlEncode(str) {
   let bin = '';
   for (const ch of str) {
     const c = ch.codePointAt(0);
@@ -161,7 +168,7 @@ function base64urlEncode(str) {
   }
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function base64urlDecode(s) {
+export function base64urlDecode(s) {
   const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
   let bin;
   try { bin = atob(b64); } catch (_) { throw new Error('ลิงก์โจทย์ไม่ถูกต้องหรือไม่ครบ'); }
