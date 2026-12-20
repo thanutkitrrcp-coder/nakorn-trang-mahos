@@ -39,6 +39,7 @@ const CORE_ASSETS = [
   '/js/review-ui.js',
   '/js/journal.js',
   '/js/journal-ui.js',
+  '/js/srs.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'

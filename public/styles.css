@@ -2109,9 +2109,9 @@ details.pz-set > summary { list-style: none; cursor: pointer; display: grid; gri
 details.pz-set > summary::-webkit-details-marker { display: none; }
 details.pz-set > summary b::before { content: '▸ '; color: var(--text-2); }
 details.pz-set[open] > summary b::before { content: '▾ '; }
-details.pz-set .pz-desc { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); }
-details.pz-set .pz-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
-details.pz-set .pz-bar i { display: block; height: 100%; background: #2ef2b0; }
+details.pz-set .pz-desc, .pz-daily .pz-desc { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); }
+details.pz-set .pz-bar, .pz-daily .pz-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line-strong); overflow: hidden; }
+details.pz-set .pz-bar i, .pz-daily .pz-bar i { display: block; height: 100%; background: #2ef2b0; }
 details.pz-set[open] .pz-grid { margin-top: 8px; }
 
 /* ===================== v5.13 external test match (ทดสอบกับ AI ภายนอก) ===================== */
@@ -2174,6 +2174,12 @@ body.daylight .res-W { color: #047857; } body.daylight .res-D { color: #92400e; 
 .rv-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 body.daylight .rv-sev { color: #a86b00; }
 body.daylight .rv-best { color: #12884a; }
+
+/* ---------------------------------------------------------------- v5.16 daily set */
+.pz-daily { display: grid; gap: 6px; font-size: 13px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; border: 1px solid #38e8ff66;
+  background: linear-gradient(135deg, rgba(56,232,255,.12), rgba(255,209,92,.10)); }
+.pz-streak { color: #ffd15c; }
+body.daylight .pz-streak { color: #a86b00; }
 
 /* ---------------------------------------------------------------- v5.15 game journal */
 .res-N { color: var(--text-2); }

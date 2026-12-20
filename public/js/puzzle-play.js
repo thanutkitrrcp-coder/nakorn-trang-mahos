@@ -10,12 +10,15 @@ import { renderBoard, playLiveMove } from './board.js';
 import { playSound } from './audio.js';
 import { renderQrToCanvas } from './qr.js';
 import { BUILTIN_PUZZLES, PUZZLE_LEVELS } from './puzzles-builtin.js';
+import { recordAttempt, buildDailySet, finishDaily, currentStreak, doneToday, dueIds, dayOf } from './srs.js';
 import { fromBuiltin, checkStep, puzzleFromLines, encodePuzzles, decodePuzzles, makePuzzle } from './puzzle.js';
 
 const SAVED_KEY = 'ntmto_puzzles';      // teacher puzzles received on this device
 const SOLVED_KEY = 'ntmto_puzzles_done'; // ids solved on this device
 const MINE_KEY = 'ntmto_mypuzzles';      // v5.14: mistakes from the student's own games
 const MINE_MAX = 150;
+const STATS_KEY = 'ntmto_pz_stats';      // v5.16: spaced review record per puzzle id
+const DAILY_KEY = 'ntmto_daily';         // v5.16: today's set and the streak
 const REPLY_MS = 650;
 const levelName = (lv) => `ระดับ ${lv} ${PUZZLE_LEVELS[lv]?.name || ''}`.trim();
 
@@ -70,6 +73,60 @@ export function myPuzzleIds() {
   return new Set(loadMine().map(p => p.id));
 }
 
+// ---------------------------------------------------------------- v5.16 spaced review + daily set
+function loadJson(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (_) { return fallback; }
+}
+function saveJson(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (_) {} }
+export function loadStats() { const v = loadJson(STATS_KEY, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+
+// Every puzzle this device knows, by id.
+function allPuzzles() {
+  const map = new Map();
+  for (const p of [...builtinList(), ...loadMine(), ...loadSaved()]) if (!map.has(p.id)) map.set(p.id, p);
+  return map;
+}
+
+// Today's set: kept for the whole day once made (so it does not change while the student works).
+export function getDaily() {
+  const today = dayOf();
+  const prev = loadJson(DAILY_KEY, null);
+  if (prev && prev.day === today && Array.isArray(prev.ids) && prev.ids.length) return prev;
+  const all = builtinList();
+  const levels = [...new Set(all.map(p => p.level))].sort((a, b) => a - b).map(lv => all.filter(p => p.level === lv).map(p => p.id));
+  const set = buildDailySet({ stats: loadStats(), pools: { mine: loadMine().map(p => p.id), levels, extra: loadSaved().map(p => p.id) }, today, solved: solvedSet() });
+  const daily = { ...(prev || {}), day: today, ids: set.ids, review: set.review };
+  saveJson(DAILY_KEY, daily);
+  return daily;
+}
+
+// The first attempt at a puzzle on a day counts (trying the same puzzle again the same day does not).
+function recordOnce(clean) {
+  const pz = app.puzzle;
+  if (!pz || pz.recorded) return;
+  pz.recorded = true;
+  const p = cur();
+  const stats = loadStats();
+  const prev = stats[p.id];
+  const today = dayOf();
+  if (prev?.last && dayOf(prev.last) === today) return;
+  stats[p.id] = recordAttempt(prev, { clean, ms: Date.now() - (pz.startedAt || Date.now()) });
+  saveJson(STATS_KEY, stats);
+  const daily = loadJson(DAILY_KEY, null);
+  if (daily && daily.day === today && daily.ids?.includes(p.id) && daily.lastDone !== today) {
+    if (doneToday(daily, stats, today).length >= daily.ids.length) {
+      const next = finishDaily(daily, today);
+      saveJson(DAILY_KEY, next);
+      setTimeout(() => toast(`ครบชุดฝึกวันนี้แล้ว! ฝึกต่อเนื่อง ${next.streak} วัน`, 'ok'), 900);
+    }
+  }
+}
+// Leaving a puzzle after a wrong move without solving it counts as "not yet".
+function flushAttempt() {
+  const pz = app.puzzle;
+  if (pz && !pz.recorded && pz.state === 'solving' && (pz.mistakes || pz.hints) && pz.list?.[pz.index]) recordOnce(false);
+}
+
 function solvedSet() {
   try { return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY) || '[]')); } catch (_) { return new Set(); }
 }
@@ -109,6 +166,9 @@ function setToStep(k) {
 
 function openPuzzle(index) {
   const pz = app.puzzle;
+  flushAttempt();
+  pz.recorded = false;
+  pz.startedAt = Date.now();
   pz.index = Math.max(0, Math.min(pz.list.length - 1, index));
   pz.token = (pz.token || 0) + 1;
   pz.state = 'solving';   // solving | solved | shown
@@ -140,6 +200,7 @@ export function startPuzzles(list, index = 0, label = '') {
 }
 
 export function stopPuzzle({ keepBoard = false } = {}) {
+  if (app.puzzle?.active) flushAttempt();
   if (app.puzzle?.active && !keepBoard) {
     // leave a normal starting board behind, so "ฝึกเล่นบนเครื่องนี้" does not open on the puzzle
     app.board = Core.initialBoard();
@@ -203,11 +264,13 @@ function solved() {
   const pz = app.puzzle;
   pz.state = 'solved';
   markSolved(cur().id);
+  const clean = !pz.mistakes && !pz.hints;
+  const secs = Math.max(1, Math.round((Date.now() - (pz.startedAt || Date.now())) / 1000));
+  recordOnce(clean);
   app.status = 'finished';
   app.result = '';
   hooks.renderAll({ skipBoard: true });
-  const clean = !pz.mistakes && !pz.hints;
-  toast(clean ? 'เยี่ยมมาก! แก้โจทย์ได้ในครั้งเดียว' : 'แก้โจทย์สำเร็จ!', 'ok');
+  toast(clean ? `เยี่ยมมาก! แก้ได้ในครั้งเดียว (${secs} วินาที)` : 'แก้โจทย์สำเร็จ! ข้อนี้จะกลับมาให้ทบทวนพรุ่งนี้', 'ok');
 }
 
 // ---------------------------------------------------------------- hint / answer / navigation
@@ -233,6 +296,7 @@ async function showAnswer() {
   const pz = app.puzzle, p = cur();
   const token = ++pz.token;
   pz.state = 'shown';
+  recordOnce(false);
   pz.busy = true;
   setToStep(0);
   hooks.renderAll();
@@ -315,6 +379,13 @@ export function openPuzzleList() {
   const all = builtinList();
   const saved = loadSaved();
   const mine = loadMine();
+  const stats = loadStats();
+  const today = dayOf();
+  const daily = getDaily();
+  const dailyDone = doneToday(daily, stats, today).length;
+  const streak = currentStreak(daily, today);
+  const byId = allPuzzles();
+  const dueAll = dueIds(stats, today, new Set(byId.keys()));
   let openedOne = false;
   const levelBlock = (lv) => {
     const list = all.filter(p => p.level === lv);
@@ -334,6 +405,16 @@ export function openPuzzleList() {
   openModal(`
     <div class="modal-head"><h3>${ico('puzzle')} ฝึกโจทย์</h3><button class="btn btn-sm close-modal" aria-label="ปิด">×</button></div>
     <p class="ai-modal-note">โจทย์ ${all.length} ข้อ ${levels.length} ระดับ แก้ทีละข้อ เดินผิดจะย้อนให้ลองใหม่ ขอคำใบ้หรือดูเฉลยได้ ทำงานได้แบบไม่มีเน็ต</p>
+    <div class="pz-daily">
+      <div class="pz-set-head"><b>${ico('flag')} ชุดฝึกวันนี้</b><small>${daily.ids.length ? `ทำแล้ว ${Math.min(dailyDone, daily.ids.length)}/${daily.ids.length}` : ''}</small></div>
+      <span class="pz-desc">${daily.review ? `ทบทวนข้อที่เคยพลาด ${daily.review} ข้อ + ` : ''}ข้อใหม่ ${daily.ids.length - (daily.review || 0)} ข้อ
+        ${streak ? ` • <b class="pz-streak">ฝึกต่อเนื่อง ${streak} วัน</b>` : ''}</span>
+      <span class="pz-bar"><i style="width:${daily.ids.length ? Math.round(100 * Math.min(dailyDone, daily.ids.length) / daily.ids.length) : 0}%"></i></span>
+      <div class="pz-tools">
+        <button id="pzDailyGo" class="btn btn-sm btn-live"${daily.ids.length ? '' : ' disabled'}>${dailyDone >= daily.ids.length && daily.ids.length ? 'ทำซ้ำชุดวันนี้' : (dailyDone ? 'ทำต่อ' : 'เริ่มฝึกวันนี้')}</button>
+        ${dueAll.length > (daily.review || 0) ? `<button id="pzDueGo" class="btn btn-sm">ทบทวนข้อที่ครบกำหนดทั้งหมด (${dueAll.length})</button>` : ''}
+      </div>
+    </div>
     <div class="pz-set">
       <div class="pz-set-head"><b>โจทย์จากเกมของฉัน</b><small>${mine.length ? `${mine.length} ข้อ • ทำแล้ว ${mine.filter(p => done.has(p.id)).length}` : 'ยังไม่มี'}</small></div>
       ${mine.length ? `<div class="pz-grid">${mine.map((p, i) => `<button class="pz-cell${done.has(p.id) ? ' done' : ''}" data-pzm="${i}" title="${escapeHtml(p.title)}">${i + 1}</button>`).join('')}</div>` :
@@ -360,6 +441,16 @@ export function openPuzzleList() {
     closeModal();
     startPuzzles(list, list.indexOf(p), levelName(p.level));
   });
+  $('#pzDailyGo').onclick = () => {
+    const list = daily.ids.map(id => byId.get(id)).filter(Boolean);
+    const firstTodo = Math.max(0, list.findIndex(p => !(stats[p.id]?.last && dayOf(stats[p.id].last) === today)));
+    closeModal();
+    startPuzzles(list, dailyDone >= list.length ? 0 : firstTodo, 'ชุดฝึกวันนี้');
+  };
+  if ($('#pzDueGo')) $('#pzDueGo').onclick = () => {
+    closeModal();
+    startPuzzles(dueAll.map(id => byId.get(id)).filter(Boolean), 0, 'ทบทวนข้อที่ครบกำหนด');
+  };
   $$('[data-pzm]').forEach(b => b.onclick = () => { closeModal(); startPuzzles(mine, Number(b.dataset.pzm), 'โจทย์จากเกมของฉัน'); });
   if ($('#pzMineGo')) $('#pzMineGo').onclick = () => {
     const todo = mine.filter(p => !done.has(p.id));
